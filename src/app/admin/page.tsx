@@ -194,6 +194,7 @@ export default function AdminPage() {
   // CSV Import state
   const [importTable, setImportTable] = useState("products");
   const [importFile, setImportFile] = useState<File | null>(null);
+  const [syncDelete, setSyncDelete] = useState(false);
   const [importResult, setImportResult] = useState<string | null>(null);
 
   const loadAdminData = async () => {
@@ -844,6 +845,7 @@ export default function AdminPage() {
 
     const formData = new FormData();
     formData.append("file", importFile);
+    if (syncDelete) formData.append("syncDelete", "true");
 
     try {
       const res = await fetch(`/api/import/${importTable}`, {
@@ -854,6 +856,7 @@ export default function AdminPage() {
       const data = (await res.json()) as {
         imported?: number;
         updated?: number;
+        deleted?: number;
         skipped?: number;
         error?: string;
       };
@@ -864,7 +867,7 @@ export default function AdminPage() {
       }
 
       setImportResult(
-        `Done: ${data.imported ?? 0} imported, ${data.updated ?? 0} updated, ${data.skipped ?? 0} skipped.`,
+        `Done: ${data.imported ?? 0} imported, ${data.updated ?? 0} updated, ${data.deleted ?? 0} deleted, ${data.skipped ?? 0} skipped.`,
       );
       await loadAdminData();
     } catch {
@@ -2345,6 +2348,23 @@ export default function AdminPage() {
                 </strong>{" "}
                 {CSV_REQUIRED_HEADERS[importTable]}
               </div>
+
+              <label
+                className={styles.full}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  fontSize: "13px",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={syncDelete}
+                  onChange={(e) => setSyncDelete(e.target.checked)}
+                />
+                Delete database records that were removed from this exported CSV
+              </label>
 
               <button type="submit" className={`${styles.btn} ${styles.full}`}>
                 Upload &amp; Import CSV

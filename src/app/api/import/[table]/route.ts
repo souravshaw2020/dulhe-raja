@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { parseCsv } from "@/lib/csv";
@@ -21,13 +22,13 @@ const toBoolean = (val: string | undefined, defaultVal: boolean): boolean => {
 };
 
 const productRowSchema = z.object({
+  id: z.string().optional(),
   name: z.string().min(3, "name must be at least 3 chars"),
   description: z.string().optional(),
   category: z.enum(["SHERWANI", "KURTA", "PYJAMA", "INDO_WESTERN"]),
   fabricType: z.string().min(1, "fabricType is required"),
   basePrice: z.coerce.number().positive("basePrice must be > 0"),
   allowsCustomTailoring: z.string().optional(),
-  // Optional initial variant & image columns
   color: z.string().optional(),
   size: z.string().optional(),
   sku: z.string().optional(),
@@ -36,6 +37,7 @@ const productRowSchema = z.object({
 });
 
 const variantRowSchema = z.object({
+  id: z.string().optional(),
   productId: z.string().min(1, "productId is required"),
   color: z.string().min(1, "color is required"),
   size: z.string().min(1, "size is required"),
@@ -45,6 +47,7 @@ const variantRowSchema = z.object({
 });
 
 const subscriberRowSchema = z.object({
+  id: z.string().optional(),
   name: z.string().optional(),
   phone: z.string().min(10, "phone must be at least 10 digits"),
   whatsappOptIn: z.string().optional(),
@@ -53,6 +56,7 @@ const subscriberRowSchema = z.object({
 });
 
 const tailoringRowSchema = z.object({
+  id: z.string().optional(),
   customerName: z.string().min(2, "customerName is required"),
   customerPhone: z.string().min(10, "customerPhone is required"),
   customerEmail: z.string().email().optional().or(z.literal("")),
@@ -70,24 +74,36 @@ const tailoringRowSchema = z.object({
   notes: z.string().optional(),
 });
 
-async function extractCsvText(request: Request): Promise<string | null> {
+async function extractPayload(
+  request: Request,
+): Promise<{ csvText: string | null; syncDelete: boolean }> {
+  const { searchParams } = new URL(request.url);
+  let syncDelete = searchParams.get("syncDelete") === "true";
   const contentType = request.headers.get("content-type") || "";
 
   if (contentType.includes("multipart/form-data")) {
     const formData = await request.formData();
+    if (formData.get("syncDelete") === "true") syncDelete = true;
     const file = formData.get("file");
-    if (file instanceof File) {
-      return await file.text();
-    }
-    return null;
+    return {
+      csvText: file instanceof File ? await file.text() : null,
+      syncDelete,
+    };
   }
 
   if (contentType.includes("application/json")) {
-    const body = (await request.json()) as { csv?: unknown };
-    return typeof body.csv === "string" ? body.csv : null;
+    const body = (await request.json()) as {
+      csv?: unknown;
+      syncDelete?: unknown;
+    };
+    if (body.syncDelete === true) syncDelete = true;
+    return {
+      csvText: typeof body.csv === "string" ? body.csv : null,
+      syncDelete,
+    };
   }
 
-  return await request.text();
+  return { csvText: await request.text(), syncDelete };
 }
 
 // POST /api/import/[table] (Admin only)
@@ -113,7 +129,7 @@ export async function POST(
       );
     }
 
-    const csvText = await extractCsvText(request);
+    const { csvText, syncDelete } = await extractPayload(request);
     if (!csvText || !csvText.trim()) {
       return NextResponse.json(
         { error: "CSV file or content is required" },
@@ -131,10 +147,14 @@ export async function POST(
 
     let imported = 0;
     let updated = 0;
+    let deleted = 0;
+    const keptIds = new Set<string>();
+    const keptSkus = new Set<string>();
+    const keptPhones = new Set<string>();
     const errors: { row: number; error: string }[] = [];
 
     for (let i = 0; i < rows.length; i++) {
-      const rowNumber = i + 2; // 1-indexed + header row
+      const rowNumber = i + 2;
       const rawRow = rows[i];
 
       try {
@@ -149,44 +169,65 @@ export async function POST(
           }
 
           const d = parsed.data;
-          const hasVariant = Boolean(d.sku && d.color && d.size);
-          const hasImage = Boolean(d.s3Url && d.s3Url.startsWith("http"));
+          const existing = d.id?.trim()
+            ? await prisma.product.findUnique({ where: { id: d.id.trim() } })
+            : null;
 
-          await prisma.product.create({
-            data: {
-              name: d.name,
-              description: d.description || undefined,
-              category: d.category,
-              fabricType: d.fabricType,
-              basePrice: d.basePrice,
-              allowsCustomTailoring: toBoolean(d.allowsCustomTailoring, true),
-              ...(hasVariant && d.sku && d.color && d.size
-                ? {
-                    variants: {
-                      create: {
-                        color: d.color,
-                        size: d.size,
-                        sku: d.sku,
-                        stock: d.stock
-                          ? Math.max(0, parseInt(d.stock, 10) || 0)
-                          : 0,
+          if (existing) {
+            await prisma.product.update({
+              where: { id: existing.id },
+              data: {
+                name: d.name,
+                description: d.description || null,
+                category: d.category,
+                fabricType: d.fabricType,
+                basePrice: d.basePrice,
+                allowsCustomTailoring: toBoolean(d.allowsCustomTailoring, true),
+              },
+            });
+            keptIds.add(existing.id);
+            updated++;
+          } else {
+            const hasVariant = Boolean(d.sku && d.color && d.size);
+            const hasImage = Boolean(d.s3Url && d.s3Url.startsWith("http"));
+
+            const created = await prisma.product.create({
+              data: {
+                name: d.name,
+                description: d.description || undefined,
+                category: d.category,
+                fabricType: d.fabricType,
+                basePrice: d.basePrice,
+                allowsCustomTailoring: toBoolean(d.allowsCustomTailoring, true),
+                ...(hasVariant && d.sku && d.color && d.size
+                  ? {
+                      variants: {
+                        create: {
+                          color: d.color,
+                          size: d.size,
+                          sku: d.sku,
+                          stock: d.stock
+                            ? Math.max(0, parseInt(d.stock, 10) || 0)
+                            : 0,
+                        },
                       },
-                    },
-                  }
-                : {}),
-              ...(hasImage && d.s3Url
-                ? {
-                    images: {
-                      create: {
-                        s3Url: d.s3Url,
-                        isPrimary: true,
+                    }
+                  : {}),
+                ...(hasImage && d.s3Url
+                  ? {
+                      images: {
+                        create: {
+                          s3Url: d.s3Url,
+                          isPrimary: true,
+                        },
                       },
-                    },
-                  }
-                : {}),
-            },
-          });
-          imported++;
+                    }
+                  : {}),
+              },
+            });
+            keptIds.add(created.id);
+            imported++;
+          }
         } else if (table === "variants") {
           const parsed = variantRowSchema.safeParse(rawRow);
           if (!parsed.success) {
@@ -239,6 +280,7 @@ export async function POST(
             });
             imported++;
           }
+          keptSkus.add(d.sku);
         } else if (table === "subscribers") {
           const parsed = subscriberRowSchema.safeParse(rawRow);
           if (!parsed.success) {
@@ -272,6 +314,7 @@ export async function POST(
             },
           });
 
+          keptPhones.add(phone);
           if (existing) updated++;
           else imported++;
         } else if (table === "tailoring") {
@@ -285,27 +328,88 @@ export async function POST(
           }
 
           const d = parsed.data;
-          await prisma.customTailoringProfile.create({
-            data: {
-              customerName: d.customerName,
-              customerPhone: normalizePhone(d.customerPhone),
-              customerEmail: d.customerEmail || undefined,
-              chest: d.chest,
-              waist: d.waist,
-              shoulderWidth: d.shoulderWidth,
-              armLength: d.armLength,
-              kurtaLength: d.kurtaLength ? Number(d.kurtaLength) : undefined,
-              neck: d.neck ? Number(d.neck) : undefined,
-              hip: d.hip ? Number(d.hip) : undefined,
-              fittingType: d.fittingType || "REGULAR",
-              notes: d.notes || undefined,
-            },
-          });
-          imported++;
+          const existing = d.id?.trim()
+            ? await prisma.customTailoringProfile.findUnique({
+                where: { id: d.id.trim() },
+              })
+            : null;
+
+          const data = {
+            customerName: d.customerName,
+            customerPhone: normalizePhone(d.customerPhone),
+            customerEmail: d.customerEmail || null,
+            chest: d.chest,
+            waist: d.waist,
+            shoulderWidth: d.shoulderWidth,
+            armLength: d.armLength,
+            kurtaLength: d.kurtaLength ? Number(d.kurtaLength) : null,
+            neck: d.neck ? Number(d.neck) : null,
+            hip: d.hip ? Number(d.hip) : null,
+            fittingType: d.fittingType || "REGULAR",
+            notes: d.notes || null,
+          };
+
+          if (existing) {
+            await prisma.customTailoringProfile.update({
+              where: { id: existing.id },
+              data,
+            });
+            keptIds.add(existing.id);
+            updated++;
+          } else {
+            const created = await prisma.customTailoringProfile.create({
+              data,
+            });
+            keptIds.add(created.id);
+            imported++;
+          }
         }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Database error";
         errors.push({ row: rowNumber, error: message });
+      }
+    }
+
+    // Delete records removed from the CSV when syncDelete is enabled and no row errors occurred
+    if (syncDelete && errors.length === 0) {
+      if (table === "products") {
+        const toRemove = await prisma.product.findMany({
+          where: { id: { notIn: Array.from(keptIds) } },
+          select: { id: true, name: true },
+        });
+        for (const item of toRemove) {
+          try {
+            await prisma.product.delete({ where: { id: item.id } });
+            deleted++;
+          } catch (err: unknown) {
+            if (
+              err instanceof Prisma.PrismaClientKnownRequestError &&
+              err.code === "P2003"
+            ) {
+              errors.push({
+                row: 0,
+                error: `Cannot delete "${item.name}" (${item.id}) because it is linked to an existing order`,
+              });
+            } else {
+              throw err;
+            }
+          }
+        }
+      } else if (table === "variants") {
+        const res = await prisma.productVariant.deleteMany({
+          where: { sku: { notIn: Array.from(keptSkus) } },
+        });
+        deleted = res.count;
+      } else if (table === "subscribers") {
+        const res = await prisma.customerSubscriber.deleteMany({
+          where: { phone: { notIn: Array.from(keptPhones) } },
+        });
+        deleted = res.count;
+      } else if (table === "tailoring") {
+        const res = await prisma.customTailoringProfile.deleteMany({
+          where: { id: { notIn: Array.from(keptIds) } },
+        });
+        deleted = res.count;
       }
     }
 
@@ -315,12 +419,15 @@ export async function POST(
         totalRows: rows.length,
         imported,
         updated,
+        deleted,
         skipped: errors.length,
         errors,
       },
       {
         status:
-          errors.length > 0 && imported === 0 && updated === 0 ? 400 : 200,
+          errors.length > 0 && imported === 0 && updated === 0 && deleted === 0
+            ? 400
+            : 200,
       },
     );
   } catch (error) {
