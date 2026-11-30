@@ -6,7 +6,8 @@ import { formatINR } from "@/lib/session";
 import styles from "./page.module.css";
 import Loader from "@/components/Loader";
 
-type AdminTab = "products" | "orders" | "broadcasts" | "csv";
+// type AdminTab = "products" | "orders" | "broadcasts" | "csv";
+type AdminTab = "products" | "broadcasts" | "csv";
 
 interface VariantDraft {
   color: string;
@@ -46,26 +47,26 @@ interface ProductRow {
   }[];
 }
 
-interface OrderRow {
-  id: string;
-  orderNumber: string;
-  customerName: string;
-  customerPhone: string;
-  totalAmount: string | number;
-  status: string;
-  paymentStatus: string;
-  createdAt: string;
-  items: {
-    id: string;
-    quantity: number;
-    product: { name: string };
-    tailoringProfile: {
-      id: string;
-      chest: string | number;
-      waist: string | number;
-    } | null;
-  }[];
-}
+// interface OrderRow {
+//   id: string;
+//   orderNumber: string;
+//   customerName: string;
+//   customerPhone: string;
+//   totalAmount: string | number;
+//   status: string;
+//   paymentStatus: string;
+//   createdAt: string;
+//   items: {
+//     id: string;
+//     quantity: number;
+//     product: { name: string };
+//     tailoringProfile: {
+//       id: string;
+//       chest: string | number;
+//       waist: string | number;
+//     } | null;
+//   }[];
+// }
 
 interface CampaignRow {
   id: string;
@@ -111,7 +112,7 @@ export default function AdminPage() {
 
   // Data states
   const [products, setProducts] = useState<ProductRow[]>([]);
-  const [orders, setOrders] = useState<OrderRow[]>([]);
+  // const [orders, setOrders] = useState<OrderRow[]>([]);
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
   const [subscriberCount, setSubscriberCount] = useState(0);
 
@@ -197,9 +198,16 @@ export default function AdminPage() {
 
   const loadAdminData = async () => {
     try {
-      const [prodRes, ordRes, campRes, subRes] = await Promise.all([
+      // const [prodRes, ordRes, campRes, subRes] = await Promise.all([
+      //   fetch("/api/products?limit=50"),
+      //   fetch("/api/orders?limit=50"),
+      //   fetch("/api/notifications/broadcast"),
+      //   fetch("/api/subscribers"),
+      // ]);
+
+      const [prodRes, campRes, subRes] = await Promise.all([
         fetch("/api/products?limit=50"),
-        fetch("/api/orders?limit=50"),
+        // fetch("/api/orders?limit=50"),
         fetch("/api/notifications/broadcast"),
         fetch("/api/subscribers"),
       ]);
@@ -208,10 +216,10 @@ export default function AdminPage() {
         const pJson = (await prodRes.json()) as { data: ProductRow[] };
         setProducts(pJson.data || []);
       }
-      if (ordRes.ok) {
-        const oJson = (await ordRes.json()) as { orders: OrderRow[] };
-        setOrders(oJson.orders || []);
-      }
+      // if (ordRes.ok) {
+      //   const oJson = (await ordRes.json()) as { orders: OrderRow[] };
+      //   setOrders(oJson.orders || []);
+      // }
       if (campRes.ok) {
         setCampaigns((await campRes.json()) as CampaignRow[]);
       }
@@ -323,6 +331,17 @@ export default function AdminPage() {
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const MAX_FILE_SIZE_MB = 10; // Match your /api/upload limit (e.g., 5 or 10)
+    const MAX_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+    if (file.size > MAX_BYTES) {
+      setStatusMsg(
+        `Image #${idx + 1} (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the ${MAX_FILE_SIZE_MB} MB limit.`,
+      );
+      e.target.value = "";
+      return;
+    }
+
     setUploadingIdx(idx);
     setStatusMsg(null);
 
@@ -330,7 +349,11 @@ export default function AdminPage() {
       const signRes = await fetch("/api/upload", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filename: file.name, contentType: file.type }),
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type,
+          fileSize: file.size,
+        }),
       });
       const signData = (await signRes.json()) as {
         signedUrl?: string;
@@ -363,6 +386,7 @@ export default function AdminPage() {
       setStatusMsg("Error uploading image.");
     } finally {
       setUploadingIdx(null);
+      e.target.value = "";
     }
   };
 
@@ -693,28 +717,28 @@ export default function AdminPage() {
     }
   };
 
-  const handleOrderUpdate = async (
-    orderId: string,
-    patch: { status?: string; paymentStatus?: string },
-  ) => {
-    setStatusMsg(null);
-    try {
-      const res = await fetch(`/api/orders/${orderId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) {
-        const data = (await res.json()) as { error?: string };
-        setStatusMsg(data.error || "Failed to update order.");
-        return;
-      }
-      setStatusMsg("Order updated.");
-      await loadAdminData();
-    } catch {
-      setStatusMsg("Network error updating order.");
-    }
-  };
+  // const handleOrderUpdate = async (
+  //   orderId: string,
+  //   patch: { status?: string; paymentStatus?: string },
+  // ) => {
+  //   setStatusMsg(null);
+  //   try {
+  //     const res = await fetch(`/api/orders/${orderId}`, {
+  //       method: "PATCH",
+  //       headers: { "Content-Type": "application/json" },
+  //       body: JSON.stringify(patch),
+  //     });
+  //     if (!res.ok) {
+  //       const data = (await res.json()) as { error?: string };
+  //       setStatusMsg(data.error || "Failed to update order.");
+  //       return;
+  //     }
+  //     setStatusMsg("Order updated.");
+  //     await loadAdminData();
+  //   } catch {
+  //     setStatusMsg("Network error updating order.");
+  //   }
+  // };
 
   const handleSendBroadcast = async (e: FormEvent) => {
     e.preventDefault();
@@ -942,13 +966,13 @@ export default function AdminPage() {
         >
           Products ({products.length})
         </button>
-        <button
+        {/* <button
           type="button"
           className={`${styles.tab} ${tab === "orders" ? styles.tabActive : ""}`}
           onClick={() => setTab("orders")}
         >
           Orders ({orders.length})
-        </button>
+        </button> */}
         <button
           type="button"
           className={`${styles.tab} ${tab === "broadcasts" ? styles.tabActive : ""}`}
@@ -1325,8 +1349,8 @@ export default function AdminPage() {
                       Product Images<span className={styles.req}>*</span>
                     </strong>
                     <span className={styles.hint} style={{ display: "block" }}>
-                      Upload a JPEG/PNG/WebP/AVIF to S3 or paste a full https://
-                      URL. One image must be marked Primary*.
+                      Upload a JPEG/PNG/WebP/AVIF (max 10 MB) to S3 or paste a
+                      full https:// URL. One image must be marked Primary*.
                     </span>
                   </div>
                   <button
@@ -1893,7 +1917,7 @@ export default function AdminPage() {
         </>
       )}
 
-      {tab === "orders" && (
+      {/* {tab === "orders" && (
         <section className={styles.panel}>
           <h2>Orders &amp; Tailoring</h2>
           <p className={styles.hint} style={{ marginBottom: "14px" }}>
@@ -1983,7 +2007,7 @@ export default function AdminPage() {
             </table>
           </div>
         </section>
-      )}
+      )} */}
 
       {tab === "broadcasts" && (
         <>

@@ -46,6 +46,9 @@ model Product {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([category])
+  @@index([basePrice])
+  @@index([createdAt])
   @@map("products")
 }
 
@@ -63,6 +66,8 @@ model ProductVariant {
   orderItems OrderItem[]
   cartItems  CartItem[]
 
+  @@index([productId])
+  @@index([size, color])
   @@map("product_variants")
 }
 
@@ -75,6 +80,7 @@ model ProductImage {
   altText   String?
   isPrimary Boolean @default(false)
 
+  @@index([productId, isPrimary])
   @@map("product_images")
 }
 
@@ -171,6 +177,7 @@ model CustomerSubscriber {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  @@index([isActive])
   @@map("customer_subscribers")
 }
 

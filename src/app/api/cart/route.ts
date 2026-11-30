@@ -1,166 +1,181 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { z } from "zod";
 
-const addToCartSchema = z.object({
-  sessionId: z.string().min(1),
-  productId: z.string().min(1),
-  variantId: z.string().optional(),
-  quantity: z.number().int().positive().default(1),
-});
+const disabled = () =>
+  NextResponse.json(
+    { error: "This feature is temporarily disabled." },
+    { status: 503 }
+  );
 
-const updateCartSchema = z.object({
-  id: z.string().min(1, "Cart item ID is required"),
-  sessionId: z.string().min(1, "Session ID is required"),
-  quantity: z.number().int().min(1, "Quantity must be at least 1"),
-});
+// Export only the HTTP methods this route originally supported:
+export async function GET() { return disabled(); }
+export async function POST() { return disabled(); }
+export async function PATCH() { return disabled(); }
+export async function DELETE() { return disabled(); }
 
-// GET /api/cart?sessionId=xyz
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const sessionId = searchParams.get("sessionId");
 
-  if (!sessionId) {
-    return NextResponse.json({ error: "Session ID required" }, { status: 400 });
-  }
+// import { NextResponse } from "next/server";
+// import { prisma } from "@/lib/prisma";
+// import { z } from "zod";
 
-  try {
-    const items = await prisma.cartItem.findMany({
-      where: { sessionId },
-      include: {
-        product: {
-          include: {
-            images: { where: { isPrimary: true }, take: 1 },
-          },
-        },
-        variant: true,
-      },
-      orderBy: { createdAt: "desc" },
-    });
+// const addToCartSchema = z.object({
+//   sessionId: z.string().min(1),
+//   productId: z.string().min(1),
+//   variantId: z.string().optional(),
+//   quantity: z.number().int().positive().default(1),
+// });
 
-    const subtotal = items.reduce((acc, item) => {
-      const base = Number(item.product.basePrice);
-      const adjustment = item.variant?.priceAdjustment
-        ? Number(item.variant.priceAdjustment)
-        : 0;
-      return acc + (base + adjustment) * item.quantity;
-    }, 0);
+// const updateCartSchema = z.object({
+//   id: z.string().min(1, "Cart item ID is required"),
+//   sessionId: z.string().min(1, "Session ID is required"),
+//   quantity: z.number().int().min(1, "Quantity must be at least 1"),
+// });
 
-    return NextResponse.json({ items, subtotal });
-  } catch (error) {
-    console.error("Error retrieving cart:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch cart" },
-      { status: 500 },
-    );
-  }
-}
+// // GET /api/cart?sessionId=xyz
+// export async function GET(request: Request) {
+//   const { searchParams } = new URL(request.url);
+//   const sessionId = searchParams.get("sessionId");
 
-// POST /api/cart
-export async function POST(request: Request) {
-  try {
-    const body = await request.json();
-    const result = addToCartSchema.safeParse(body);
+//   if (!sessionId) {
+//     return NextResponse.json({ error: "Session ID required" }, { status: 400 });
+//   }
 
-    if (!result.success) {
-      return NextResponse.json(
-        { error: "Invalid cart data", details: result.error.format() },
-        { status: 400 },
-      );
-    }
+//   try {
+//     const items = await prisma.cartItem.findMany({
+//       where: { sessionId },
+//       include: {
+//         product: {
+//           include: {
+//             images: { where: { isPrimary: true }, take: 1 },
+//           },
+//         },
+//         variant: true,
+//       },
+//       orderBy: { createdAt: "desc" },
+//     });
 
-    const { sessionId, productId, variantId, quantity } = result.data;
+//     const subtotal = items.reduce((acc, item) => {
+//       const base = Number(item.product.basePrice);
+//       const adjustment = item.variant?.priceAdjustment
+//         ? Number(item.variant.priceAdjustment)
+//         : 0;
+//       return acc + (base + adjustment) * item.quantity;
+//     }, 0);
 
-    const existing = await prisma.cartItem.findFirst({
-      where: { sessionId, productId, variantId: variantId || null },
-    });
+//     return NextResponse.json({ items, subtotal });
+//   } catch (error) {
+//     console.error("Error retrieving cart:", error);
+//     return NextResponse.json(
+//       { error: "Failed to fetch cart" },
+//       { status: 500 },
+//     );
+//   }
+// }
 
-    if (existing) {
-      const updated = await prisma.cartItem.update({
-        where: { id: existing.id },
-        data: { quantity: existing.quantity + quantity },
-        include: { product: true, variant: true },
-      });
-      return NextResponse.json(updated);
-    }
+// // POST /api/cart
+// export async function POST(request: Request) {
+//   try {
+//     const body = await request.json();
+//     const result = addToCartSchema.safeParse(body);
 
-    const newItem = await prisma.cartItem.create({
-      data: { sessionId, productId, variantId, quantity },
-      include: { product: true, variant: true },
-    });
+//     if (!result.success) {
+//       return NextResponse.json(
+//         { error: "Invalid cart data", details: result.error.format() },
+//         { status: 400 },
+//       );
+//     }
 
-    return NextResponse.json(newItem, { status: 201 });
-  } catch (error) {
-    console.error("Error adding to cart:", error);
-    return NextResponse.json(
-      { error: "Failed to update cart" },
-      { status: 500 },
-    );
-  }
-}
+//     const { sessionId, productId, variantId, quantity } = result.data;
 
-// DELETE /api/cart?id=cartItemId&sessionId=xyz
-export async function DELETE(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const id = searchParams.get("id");
-  const sessionId = searchParams.get("sessionId");
+//     const existing = await prisma.cartItem.findFirst({
+//       where: { sessionId, productId, variantId: variantId || null },
+//     });
 
-  if (!id || !sessionId) {
-    return NextResponse.json(
-      { error: "Cart item ID and sessionId required" },
-      { status: 400 },
-    );
-  }
+//     if (existing) {
+//       const updated = await prisma.cartItem.update({
+//         where: { id: existing.id },
+//         data: { quantity: existing.quantity + quantity },
+//         include: { product: true, variant: true },
+//       });
+//       return NextResponse.json(updated);
+//     }
 
-  try {
-    const deleted = await prisma.cartItem.deleteMany({
-      where: { id, sessionId },
-    });
+//     const newItem = await prisma.cartItem.create({
+//       data: { sessionId, productId, variantId, quantity },
+//       include: { product: true, variant: true },
+//     });
 
-    if (deleted.count === 0) {
-      return NextResponse.json(
-        { error: "Cart item not found" },
-        { status: 404 },
-      );
-    }
+//     return NextResponse.json(newItem, { status: 201 });
+//   } catch (error) {
+//     console.error("Error adding to cart:", error);
+//     return NextResponse.json(
+//       { error: "Failed to update cart" },
+//       { status: 500 },
+//     );
+//   }
+// }
 
-    return NextResponse.json({ message: "Item removed from cart" });
-  } catch (error) {
-    console.error("Error deleting cart item:", error);
-    return NextResponse.json(
-      { error: "Failed to remove item" },
-      { status: 500 },
-    );
-  }
-}
+// // DELETE /api/cart?id=cartItemId&sessionId=xyz
+// export async function DELETE(request: Request) {
+//   const { searchParams } = new URL(request.url);
+//   const id = searchParams.get("id");
+//   const sessionId = searchParams.get("sessionId");
 
-// PATCH /api/cart - Update item quantity
-export async function PATCH(request: Request) {
-  try {
-    const body = await request.json();
-    const result = updateCartSchema.safeParse(body);
+//   if (!id || !sessionId) {
+//     return NextResponse.json(
+//       { error: "Cart item ID and sessionId required" },
+//       { status: 400 },
+//     );
+//   }
 
-    if (!result.success) {
-      return NextResponse.json(
-        { error: "Invalid input", details: result.error.format() },
-        { status: 400 },
-      );
-    }
+//   try {
+//     const deleted = await prisma.cartItem.deleteMany({
+//       where: { id, sessionId },
+//     });
 
-    const { id, sessionId, quantity } = result.data;
+//     if (deleted.count === 0) {
+//       return NextResponse.json(
+//         { error: "Cart item not found" },
+//         { status: 404 },
+//       );
+//     }
 
-    const updated = await prisma.cartItem.updateMany({
-      where: { id, sessionId },
-      data: { quantity },
-    });
+//     return NextResponse.json({ message: "Item removed from cart" });
+//   } catch (error) {
+//     console.error("Error deleting cart item:", error);
+//     return NextResponse.json(
+//       { error: "Failed to remove item" },
+//       { status: 500 },
+//     );
+//   }
+// }
 
-    if (updated.count === 0) {
-      return NextResponse.json({ error: "Cart item not found" }, { status: 404 });
-    }
+// // PATCH /api/cart - Update item quantity
+// export async function PATCH(request: Request) {
+//   try {
+//     const body = await request.json();
+//     const result = updateCartSchema.safeParse(body);
 
-    return NextResponse.json({ success: true, id, quantity });
-  } catch (error) {
-    console.error("Error updating cart quantity:", error);
-    return NextResponse.json({ error: "Failed to update cart item" }, { status: 500 });
-  }
-}
+//     if (!result.success) {
+//       return NextResponse.json(
+//         { error: "Invalid input", details: result.error.format() },
+//         { status: 400 },
+//       );
+//     }
+
+//     const { id, sessionId, quantity } = result.data;
+
+//     const updated = await prisma.cartItem.updateMany({
+//       where: { id, sessionId },
+//       data: { quantity },
+//     });
+
+//     if (updated.count === 0) {
+//       return NextResponse.json({ error: "Cart item not found" }, { status: 404 });
+//     }
+
+//     return NextResponse.json({ success: true, id, quantity });
+//   } catch (error) {
+//     console.error("Error updating cart quantity:", error);
+//     return NextResponse.json({ error: "Failed to update cart item" }, { status: 500 });
+//   }
+// }

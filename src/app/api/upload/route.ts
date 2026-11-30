@@ -5,15 +5,32 @@ import { s3Client } from "@/lib/s3";
 import { getAdminSession } from "@/lib/auth";
 import { z } from "zod";
 
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
 const uploadSchema = z.object({
-  filename: z.string().min(1),
+  filename: z.string().min(1).max(180),
   contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
+  fileSize: z
+    .number()
+    .int()
+    .positive()
+    .max(MAX_FILE_SIZE_BYTES, "Image must be 5 MB or smaller")
+    .optional(),
 });
 
 export async function POST(request: Request) {
   const session = await getAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const bucket = process.env.AWS_S3_BUCKET_NAME?.trim();
+  const region = process.env.AWS_REGION?.trim();
+  if (!bucket || !region) {
+    return NextResponse.json(
+      { error: "S3 storage is not configured" },
+      { status: 500 },
+    );
   }
 
   try {
@@ -30,18 +47,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const { filename, contentType } = parsed.data;
-    const uniqueFilename = `products/${Date.now()}-${filename.replace(/\s+/g, "-")}`;
+    const { filename, contentType, fileSize } = parsed.data;
+    const safeName = filename
+      .replace(/[^a-zA-Z0-9._-]/g, "-")
+      .replace(/-+/g, "-");
+    const uniqueFilename = `products/${Date.now()}-${safeName}`;
 
     const command = new PutObjectCommand({
-      Bucket: process.env.AWS_S3_BUCKET_NAME!,
+      Bucket: bucket,
       Key: uniqueFilename,
       ContentType: contentType,
+      ...(fileSize ? { ContentLength: fileSize } : {}),
     });
 
     const signedUrl = await getSignedUrl(s3Client, command, { expiresIn: 60 });
 
-    const fileUrl = `https://${process.env.AWS_S3_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${uniqueFilename}`;
+    const fileUrl = `https://${bucket}.s3.${region}.amazonaws.com/${uniqueFilename}`;
 
     return NextResponse.json({ signedUrl, fileUrl });
   } catch (error) {

@@ -2,7 +2,19 @@ import crypto from "crypto";
 import { cookies } from "next/headers";
 
 const COOKIE_NAME = "dulhe_raja_admin_session";
-const SECRET = process.env.AUTH_SECRET || "change-this-in-production";
+
+function getAuthSecret(): string {
+  const secret = process.env.AUTH_SECRET?.trim();
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "AUTH_SECRET environment variable is required in production",
+      );
+    }
+    return "dev-only-insecure-secret";
+  }
+  return secret;
+}
 
 interface SessionPayload {
   email: string;
@@ -18,7 +30,7 @@ export function signSessionToken(email: string): string {
   };
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signature = crypto
-    .createHmac("sha256", SECRET)
+    .createHmac("sha256", getAuthSecret())
     .update(encoded)
     .digest("base64url");
 
@@ -31,7 +43,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
 
   const [encoded, signature] = parts;
   const expectedSig = crypto
-    .createHmac("sha256", SECRET)
+    .createHmac("sha256", getAuthSecret())
     .update(encoded)
     .digest("base64url");
 
