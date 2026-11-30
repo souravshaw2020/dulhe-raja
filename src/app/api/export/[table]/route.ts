@@ -7,12 +7,12 @@ const EXPORT_TABLES = new Set([
   "products",
   "variants",
   "images",
-  "orders",
-  "order-items",
   "tailoring",
   "subscribers",
   "campaigns",
-  "cart",
+  // "orders",
+  // "order-items",
+  // "cart",
 ]);
 
 // GET /api/export/[table] (Admin only)
@@ -95,51 +95,6 @@ export async function GET(
         break;
       }
 
-      case "orders": {
-        const rows = await prisma.order.findMany({
-          orderBy: { createdAt: "desc" },
-        });
-        csv = buildCsv(
-          [
-            "id",
-            "orderNumber",
-            "customerName",
-            "customerEmail",
-            "customerPhone",
-            "shippingAddress",
-            "city",
-            "postalCode",
-            "totalAmount",
-            "status",
-            "paymentStatus",
-            "createdAt",
-            "updatedAt",
-          ],
-          rows,
-        );
-        break;
-      }
-
-      case "order-items": {
-        const rows = await prisma.orderItem.findMany({
-          orderBy: { orderId: "asc" },
-        });
-        csv = buildCsv(
-          [
-            "id",
-            "orderId",
-            "productId",
-            "variantId",
-            "tailoringProfileId",
-            "quantity",
-            "unitPrice",
-          ],
-          rows,
-        );
-        filename = "order-items.csv";
-        break;
-      }
-
       case "tailoring": {
         const rows = await prisma.customTailoringProfile.findMany({
           orderBy: { createdAt: "desc" },
@@ -213,25 +168,34 @@ export async function GET(
         break;
       }
 
-      case "cart": {
-        const rows = await prisma.cartItem.findMany({
-          orderBy: { createdAt: "desc" },
-        });
+      /*
+      case "orders": {
+        const rows = await prisma.order.findMany({ orderBy: { createdAt: "desc" } });
         csv = buildCsv(
-          [
-            "id",
-            "sessionId",
-            "productId",
-            "variantId",
-            "quantity",
-            "createdAt",
-            "updatedAt",
-          ],
-          rows,
+          ["id", "orderNumber", "customerName", "customerEmail", "customerPhone", "shippingAddress", "city", "postalCode", "totalAmount", "status", "paymentStatus", "createdAt", "updatedAt"],
+          rows
+        );
+        break;
+      }
+      case "order-items": {
+        const rows = await prisma.orderItem.findMany({ orderBy: { orderId: "asc" } });
+        csv = buildCsv(
+          ["id", "orderId", "productId", "variantId", "tailoringProfileId", "quantity", "unitPrice"],
+          rows
+        );
+        filename = "order-items.csv";
+        break;
+      }
+      case "cart": {
+        const rows = await prisma.cartItem.findMany({ orderBy: { createdAt: "desc" } });
+        csv = buildCsv(
+          ["id", "sessionId", "productId", "variantId", "quantity", "createdAt", "updatedAt"],
+          rows
         );
         filename = "cart-items.csv";
         break;
       }
+      */
     }
 
     return new NextResponse(csv, {
@@ -239,6 +203,7 @@ export async function GET(
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store, max-age=0",
       },
     });
   } catch (error) {

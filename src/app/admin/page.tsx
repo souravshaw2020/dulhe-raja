@@ -82,23 +82,25 @@ const EXPORT_TABLES = [
   "products",
   "variants",
   "images",
-  "orders",
-  "order-items",
+  // "orders",
+  // "order-items",
   "tailoring",
   "subscribers",
   "campaigns",
-  "cart",
+  // "cart",
 ];
 
 const CSV_REQUIRED_HEADERS: Record<string, string> = {
   products:
-    "Required columns: name*, category* (SHERWANI | KURTA | PYJAMA | INDO_WESTERN), fabricType*, basePrice* (> 0). Optional: description, allowsCustomTailoring, color, size, sku, stock, s3Url",
+    "Required columns: name*, category* (SHERWANI | KURTA | PYJAMA | INDO_WESTERN), fabricType*, basePrice* (> 0). Optional: id, description, allowsCustomTailoring, color, size, sku, stock, s3Url",
   variants:
-    "Required columns: productId*, color*, size*, sku* (min 3 chars), stock* (>= 0). Optional: priceAdjustment",
+    "Required columns: productId*, color*, size*, sku* (min 3 chars), stock* (>= 0). Optional: id, priceAdjustment",
+  images:
+    "Required columns: productId*, s3Url* (valid https:// URL). Optional: id, altText, isPrimary (true/false)",
   subscribers:
-    "Required columns: phone* (min 10 digits). Optional: name, whatsappOptIn (true/false), smsOptIn (true/false), isActive (true/false)",
+    "Required columns: phone* (10–15 digits). Optional: id, name, whatsappOptIn (true/false), smsOptIn (true/false), isActive (true/false)",
   tailoring:
-    "Required columns: customerName*, customerPhone*, chest*, waist*, shoulderWidth*, armLength*. Optional: customerEmail, kurtaLength, neck, hip, fittingType (SLIM | REGULAR | COMFORT), notes",
+    "Required columns: customerName*, customerPhone*, chest*, waist*, shoulderWidth*, armLength*. Optional: id, customerEmail, kurtaLength, neck, hip, fittingType (SLIM | REGULAR | COMFORT), notes",
 };
 
 export default function AdminPage() {
@@ -333,7 +335,7 @@ export default function AdminPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const MAX_FILE_SIZE_MB = 10; // Match your /api/upload limit (e.g., 5 or 10)
+    const MAX_FILE_SIZE_MB = 10;
     const MAX_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
     if (file.size > MAX_BYTES) {
       setStatusMsg(
@@ -2325,6 +2327,7 @@ export default function AdminPage() {
                 >
                   <option value="products">products</option>
                   <option value="variants">variants</option>
+                  <option value="images">images</option>
                   <option value="subscribers">subscribers</option>
                   <option value="tailoring">tailoring</option>
                 </select>

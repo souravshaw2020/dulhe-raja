@@ -5,7 +5,7 @@ import { s3Client } from "@/lib/s3";
 import { getAdminSession } from "@/lib/auth";
 import { z } from "zod";
 
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 const uploadSchema = z.object({
   filename: z.string().min(1).max(180),
@@ -14,7 +14,7 @@ const uploadSchema = z.object({
     .number()
     .int()
     .positive()
-    .max(MAX_FILE_SIZE_BYTES, "Image must be 5 MB or smaller")
+    .max(MAX_FILE_SIZE_BYTES, "Image must be 10 MB or smaller")
     .optional(),
 });
 

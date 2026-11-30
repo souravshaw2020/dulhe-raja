@@ -3,12 +3,13 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { parseCsv } from "@/lib/csv";
-import { normalizePhone } from "@/lib/notifications";
+import { isValidPhone, normalizePhone } from "@/lib/notifications";
 import { z } from "zod";
 
 const IMPORT_TABLES = new Set([
   "products",
   "variants",
+  "images",
   "subscribers",
   "tailoring",
 ]);
@@ -19,6 +20,14 @@ const toBoolean = (val: string | undefined, defaultVal: boolean): boolean => {
   if (["true", "1", "yes"].includes(lower)) return true;
   if (["false", "0", "no"].includes(lower)) return false;
   return defaultVal;
+};
+
+const toOptionalNumber = (
+  val: string | undefined,
+): number | null | "INVALID" => {
+  if (!val || val.trim() === "") return null;
+  const num = Number(val.trim());
+  return Number.isNaN(num) ? "INVALID" : num;
 };
 
 const productRowSchema = z.object({
@@ -46,10 +55,20 @@ const variantRowSchema = z.object({
   priceAdjustment: z.string().optional(),
 });
 
+const imageRowSchema = z.object({
+  id: z.string().optional(),
+  productId: z.string().min(1, "productId is required"),
+  s3Url: z.string().url("Valid s3Url is required"),
+  altText: z.string().optional(),
+  isPrimary: z.string().optional(),
+});
+
 const subscriberRowSchema = z.object({
   id: z.string().optional(),
   name: z.string().optional(),
-  phone: z.string().min(10, "phone must be at least 10 digits"),
+  phone: z
+    .string()
+    .refine(isValidPhone, "Valid phone (10–15 digits) is required"),
   whatsappOptIn: z.string().optional(),
   smsOptIn: z.string().optional(),
   isActive: z.string().optional(),
@@ -58,7 +77,9 @@ const subscriberRowSchema = z.object({
 const tailoringRowSchema = z.object({
   id: z.string().optional(),
   customerName: z.string().min(2, "customerName is required"),
-  customerPhone: z.string().min(10, "customerPhone is required"),
+  customerPhone: z
+    .string()
+    .refine(isValidPhone, "Valid customerPhone (10–15 digits) is required"),
   customerEmail: z.string().email().optional().or(z.literal("")),
   chest: z.coerce.number().positive("chest must be > 0"),
   waist: z.coerce.number().positive("waist must be > 0"),
@@ -138,7 +159,8 @@ export async function POST(
     }
 
     const rows = parseCsv(csvText);
-    if (rows.length === 0) {
+    const hasHeader = csvText.replace(/^\uFEFF/, "").trim().length > 0;
+    if (rows.length === 0 && (!syncDelete || !hasHeader)) {
       return NextResponse.json(
         { error: "CSV must include a header row and at least one data row" },
         { status: 400 },
@@ -149,7 +171,6 @@ export async function POST(
     let updated = 0;
     let deleted = 0;
     const keptIds = new Set<string>();
-    const keptSkus = new Set<string>();
     const keptPhones = new Set<string>();
     const errors: { row: number; error: string }[] = [];
 
@@ -239,12 +260,8 @@ export async function POST(
           }
 
           const d = parsed.data;
-          const adjustment =
-            d.priceAdjustment && d.priceAdjustment.trim() !== ""
-              ? Number(d.priceAdjustment)
-              : null;
-
-          if (adjustment !== null && Number.isNaN(adjustment)) {
+          const adjustment = toOptionalNumber(d.priceAdjustment);
+          if (adjustment === "INVALID") {
             errors.push({
               row: rowNumber,
               error: "Invalid priceAdjustment number",
@@ -252,23 +269,20 @@ export async function POST(
             continue;
           }
 
-          const existing = await prisma.productVariant.findUnique({
-            where: { sku: d.sku },
-          });
+          const existingById = d.id?.trim()
+            ? await prisma.productVariant.findUnique({
+                where: { id: d.id.trim() },
+              })
+            : null;
+          const existing =
+            existingById ??
+            (await prisma.productVariant.findUnique({
+              where: { sku: d.sku },
+            }));
 
           if (existing) {
             await prisma.productVariant.update({
-              where: { sku: d.sku },
-              data: {
-                color: d.color,
-                size: d.size,
-                stock: d.stock,
-                priceAdjustment: adjustment,
-              },
-            });
-            updated++;
-          } else {
-            await prisma.productVariant.create({
+              where: { id: existing.id },
               data: {
                 productId: d.productId,
                 color: d.color,
@@ -278,9 +292,63 @@ export async function POST(
                 priceAdjustment: adjustment,
               },
             });
+            keptIds.add(existing.id);
+            updated++;
+          } else {
+            const created = await prisma.productVariant.create({
+              data: {
+                productId: d.productId,
+                color: d.color,
+                size: d.size,
+                sku: d.sku,
+                stock: d.stock,
+                priceAdjustment: adjustment,
+              },
+            });
+            keptIds.add(created.id);
             imported++;
           }
-          keptSkus.add(d.sku);
+        } else if (table === "images") {
+          const parsed = imageRowSchema.safeParse(rawRow);
+          if (!parsed.success) {
+            errors.push({
+              row: rowNumber,
+              error: parsed.error.issues.map((iss) => iss.message).join("; "),
+            });
+            continue;
+          }
+
+          const d = parsed.data;
+          const existing = d.id?.trim()
+            ? await prisma.productImage.findUnique({
+                where: { id: d.id.trim() },
+              })
+            : null;
+
+          if (existing) {
+            await prisma.productImage.update({
+              where: { id: existing.id },
+              data: {
+                productId: d.productId,
+                s3Url: d.s3Url,
+                altText: d.altText || null,
+                isPrimary: toBoolean(d.isPrimary, false),
+              },
+            });
+            keptIds.add(existing.id);
+            updated++;
+          } else {
+            const created = await prisma.productImage.create({
+              data: {
+                productId: d.productId,
+                s3Url: d.s3Url,
+                altText: d.altText || null,
+                isPrimary: toBoolean(d.isPrimary, false),
+              },
+            });
+            keptIds.add(created.id);
+            imported++;
+          }
         } else if (table === "subscribers") {
           const parsed = subscriberRowSchema.safeParse(rawRow);
           if (!parsed.success) {
@@ -328,6 +396,23 @@ export async function POST(
           }
 
           const d = parsed.data;
+          const kurtaLength = toOptionalNumber(d.kurtaLength);
+          const neck = toOptionalNumber(d.neck);
+          const hip = toOptionalNumber(d.hip);
+
+          if (
+            kurtaLength === "INVALID" ||
+            neck === "INVALID" ||
+            hip === "INVALID"
+          ) {
+            errors.push({
+              row: rowNumber,
+              error:
+                "kurtaLength, neck, and hip must be valid numbers when provided",
+            });
+            continue;
+          }
+
           const existing = d.id?.trim()
             ? await prisma.customTailoringProfile.findUnique({
                 where: { id: d.id.trim() },
@@ -342,9 +427,9 @@ export async function POST(
             waist: d.waist,
             shoulderWidth: d.shoulderWidth,
             armLength: d.armLength,
-            kurtaLength: d.kurtaLength ? Number(d.kurtaLength) : null,
-            neck: d.neck ? Number(d.neck) : null,
-            hip: d.hip ? Number(d.hip) : null,
+            kurtaLength,
+            neck,
+            hip,
             fittingType: d.fittingType || "REGULAR",
             notes: d.notes || null,
           };
@@ -370,7 +455,6 @@ export async function POST(
       }
     }
 
-    // Delete records removed from the CSV when syncDelete is enabled and no row errors occurred
     if (syncDelete && errors.length === 0) {
       if (table === "products") {
         const toRemove = await prisma.product.findMany({
@@ -397,7 +481,12 @@ export async function POST(
         }
       } else if (table === "variants") {
         const res = await prisma.productVariant.deleteMany({
-          where: { sku: { notIn: Array.from(keptSkus) } },
+          where: { id: { notIn: Array.from(keptIds) } },
+        });
+        deleted = res.count;
+      } else if (table === "images") {
+        const res = await prisma.productImage.deleteMany({
+          where: { id: { notIn: Array.from(keptIds) } },
         });
         deleted = res.count;
       } else if (table === "subscribers") {
