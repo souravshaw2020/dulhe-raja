@@ -861,16 +861,23 @@ export default function AdminPage() {
         deleted?: number;
         skipped?: number;
         error?: string;
+        errors?: { row: number; error: string }[];
       };
 
+      const rowDetails = data.errors
+        ?.slice(0, 5)
+        .map((err) =>
+          err.row > 0 ? `Row ${err.row}: ${err.error}` : err.error,
+        )
+        .join(" | ");
+
       if (!res.ok) {
-        setImportResult(data.error || "CSV import failed.");
+        setImportResult(rowDetails || data.error || "CSV import failed.");
         return;
       }
 
-      setImportResult(
-        `Done: ${data.imported ?? 0} imported, ${data.updated ?? 0} updated, ${data.deleted ?? 0} deleted, ${data.skipped ?? 0} skipped.`,
-      );
+      const summary = `Done: ${data.imported ?? 0} imported, ${data.updated ?? 0} updated, ${data.deleted ?? 0} deleted, ${data.skipped ?? 0} skipped.`;
+      setImportResult(rowDetails ? `${summary} (${rowDetails})` : summary);
       await loadAdminData();
     } catch {
       setImportResult("Network error importing CSV.");
