@@ -2,10 +2,12 @@
 
 import { FormEvent, useState } from "react";
 import styles from "@/app/page.module.css";
+import formStyles from "./SubscriberForm.module.css";
 import { useToast } from "@/components/ToastProvider";
 
 export default function SubscriberForm() {
   const { toast } = useToast();
+  const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
   const [smsOptIn, setSmsOptIn] = useState(true);
@@ -21,7 +23,12 @@ export default function SubscriberForm() {
       const res = await fetch("/api/subscribers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, whatsappOptIn, smsOptIn }),
+        body: JSON.stringify({
+          name: name.trim() || undefined,
+          phone,
+          whatsappOptIn,
+          smsOptIn,
+        }),
       });
 
       const data = (await res.json()) as { error?: string };
@@ -34,6 +41,7 @@ export default function SubscriberForm() {
           "Subscribed! You will receive new category arrivals and festive offers.";
         setFeedback(okMsg);
         toast.success(okMsg);
+        setName("");
         setPhone("");
       }
     } catch {
@@ -54,16 +62,30 @@ export default function SubscriberForm() {
         offers.
       </p>
 
-      <form className={styles.newsletterForm} onSubmit={handleSubmit}>
+      <form className={formStyles.form} onSubmit={handleSubmit}>
+        <input
+          type="text"
+          required
+          placeholder="Your name"
+          aria-label="Your name"
+          className={formStyles.input}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
         <input
           type="tel"
           required
-          placeholder="Your WhatsApp / mobile number (e.g. 9876543210)"
+          placeholder="WhatsApp / mobile number (e.g. 9876543210)"
           aria-label="Your mobile number"
+          className={formStyles.input}
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
         />
-        <button type="submit" disabled={loading}>
+        <button
+          type="submit"
+          disabled={loading}
+          className={formStyles.submitBtn}
+        >
           {loading ? "Saving..." : "Keep me posted ↗"}
         </button>
       </form>

@@ -73,7 +73,12 @@ interface ProductRow {
 interface CampaignRow {
   id: string;
   campaignType: string;
+  category?: string | null;
+  discountPercent?: number | null;
   title: string;
+  message: string;
+  imageUrl?: string | null;
+  targetUrl?: string | null;
   channel: string;
   sentCount: number;
   failedCount: number;
@@ -139,6 +144,13 @@ export default function AdminPage() {
   const [products, setProducts] = useState<ProductRow[]>([]);
   // const [orders, setOrders] = useState<OrderRow[]>([]);
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
+  const [msgChannelFilter, setMsgChannelFilter] = useState<
+    "ALL" | "WHATSAPP" | "SMS" | "BOTH"
+  >("ALL");
+  const [msgSearch, setMsgSearch] = useState("");
+  const [expandedCampaignId, setExpandedCampaignId] = useState<string | null>(
+    null,
+  );
   const [subscriberCount, setSubscriberCount] = useState(0);
 
   // Create Product states
@@ -2437,6 +2449,85 @@ export default function AdminPage() {
                 </>
               )}
 
+              {/* Live WhatsApp & SMS Message Preview */}
+              {(() => {
+                const previewTitle =
+                  broadcast.campaignType === "NEW_CATEGORY_ARRIVALS"
+                    ? `New ${broadcast.category.replace("_", " ")} Arrivals`
+                    : broadcast.title.trim() ||
+                      (broadcast.campaignType === "DISCOUNT_SALE"
+                        ? `${broadcast.discountPercent || "15"}% Off Festive Sale`
+                        : "Royal Dulhe Raja Collection");
+
+                const previewBody =
+                  broadcast.campaignType === "NEW_CATEGORY_ARRIVALS"
+                    ? `Namaste from Royal Dulhe Raja! Explore our newest ${broadcast.category.replace("_", " ")} arrivals added in the last ${broadcast.daysBack || "7"} days with prices and direct shop links.`
+                    : broadcast.message.trim() ||
+                      "Your campaign message will appear here as you type...";
+
+                const previewLink = broadcast.targetUrl.trim();
+                const fullPreviewText = previewLink
+                  ? `${previewTitle}\n\n${previewBody}\n\nShop now: ${previewLink}`
+                  : `${previewTitle}\n\n${previewBody}`;
+                const smsSegments = Math.max(
+                  1,
+                  Math.ceil(fullPreviewText.length / 160),
+                );
+
+                return (
+                  <div className={styles.previewGrid}>
+                    {(broadcast.channel === "WHATSAPP" ||
+                      broadcast.channel === "BOTH") && (
+                      <div className={styles.previewCard}>
+                        <div className={styles.previewHead}>
+                          <span className={styles.badgeWhatsapp}>
+                            WhatsApp Preview
+                          </span>
+                          <span className={styles.hint}>MSG91 Template</span>
+                        </div>
+                        <div className={styles.waBubble}>
+                          {broadcast.imageUrl.trim().startsWith("http") && (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={broadcast.imageUrl.trim()}
+                              alt="WhatsApp media preview"
+                              className={styles.previewImg}
+                            />
+                          )}
+                          <strong>{previewTitle}</strong>
+                          {"\n"}
+                          {previewBody}
+                          {previewLink && (
+                            <>
+                              {"\n\n"}
+                              <span style={{ color: "#137333" }}>
+                                {previewLink}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {(broadcast.channel === "SMS" ||
+                      broadcast.channel === "BOTH") && (
+                      <div className={styles.previewCard}>
+                        <div className={styles.previewHead}>
+                          <span className={styles.badgeSms}>SMS Preview</span>
+                          <span className={styles.hint}>
+                            {fullPreviewText.length} chars · {smsSegments} SMS{" "}
+                            {smsSegments === 1 ? "segment" : "segments"}
+                          </span>
+                        </div>
+                        <div className={styles.smsBubble}>
+                          {fullPreviewText}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <button type="submit" className={`${styles.btn} ${styles.full}`}>
                 Send Broadcast to Active Subscribers
               </button>
@@ -2444,31 +2535,242 @@ export default function AdminPage() {
           </section>
 
           <section className={styles.panel}>
-            <h2>Recent Campaigns</h2>
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Type</th>
-                    <th>Channel</th>
-                    <th>Sent / Failed</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {campaigns.map((c) => (
-                    <tr key={c.id}>
-                      <td>{c.title}</td>
-                      <td>{c.campaignType}</td>
-                      <td>{c.channel}</td>
-                      <td>
-                        {c.sentCount} sent / {c.failedCount} failed
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <h2>Sent SMS &amp; WhatsApp Messages</h2>
+            <div className={styles.msgToolbar}>
+              <div className={styles.msgFilters}>
+                {(["ALL", "WHATSAPP", "SMS", "BOTH"] as const).map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setMsgChannelFilter(ch)}
+                    className={`${styles.tab} ${
+                      msgChannelFilter === ch ? styles.tabActive : ""
+                    }`}
+                  >
+                    {ch === "ALL"
+                      ? `All (${campaigns.length})`
+                      : ch === "BOTH"
+                        ? "WhatsApp & SMS"
+                        : ch}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                placeholder="Search title or message..."
+                className={styles.input}
+                style={{ maxWidth: "260px" }}
+                value={msgSearch}
+                onChange={(e) => setMsgSearch(e.target.value)}
+              />
             </div>
+
+            {(() => {
+              const q = msgSearch.trim().toLowerCase();
+              const filteredCampaigns = campaigns.filter((c) => {
+                const matchesChannel =
+                  msgChannelFilter === "ALL" ||
+                  c.channel === msgChannelFilter ||
+                  (msgChannelFilter === "WHATSAPP" && c.channel === "BOTH") ||
+                  (msgChannelFilter === "SMS" && c.channel === "BOTH");
+                const matchesSearch =
+                  !q ||
+                  c.title.toLowerCase().includes(q) ||
+                  (c.message || "").toLowerCase().includes(q) ||
+                  c.campaignType.toLowerCase().includes(q);
+                return matchesChannel && matchesSearch;
+              });
+
+              if (filteredCampaigns.length === 0) {
+                return (
+                  <p className={styles.hint}>
+                    No sent SMS or WhatsApp messages match this filter yet.
+                  </p>
+                );
+              }
+
+              return (
+                <div className={styles.msgList}>
+                  {filteredCampaigns.map((c) => {
+                    const isExpanded = expandedCampaignId === c.id;
+                    const showWa =
+                      c.channel === "WHATSAPP" || c.channel === "BOTH";
+                    const showSms = c.channel === "SMS" || c.channel === "BOTH";
+                    const badgeClass =
+                      c.channel === "WHATSAPP"
+                        ? styles.badgeWhatsapp
+                        : c.channel === "SMS"
+                          ? styles.badgeSms
+                          : styles.badgeBoth;
+                    const channelLabel =
+                      c.channel === "BOTH" ? "WhatsApp & SMS" : c.channel;
+                    const formattedDate = c.createdAt
+                      ? new Date(c.createdAt).toLocaleString("en-IN", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })
+                      : "";
+
+                    return (
+                      <article key={c.id} className={styles.msgCard}>
+                        <div className={styles.msgCardHead}>
+                          <div>
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                flexWrap: "wrap",
+                                marginBottom: "4px",
+                              }}
+                            >
+                              <span className={badgeClass}>{channelLabel}</span>
+                              <strong style={{ fontSize: "14px" }}>
+                                {c.title}
+                              </strong>
+                            </div>
+                            <div className={styles.msgMeta}>
+                              <span>{c.campaignType.replace(/_/g, " ")}</span>
+                              {c.category && (
+                                <span>· {c.category.replace("_", " ")}</span>
+                              )}
+                              {c.discountPercent ? (
+                                <span>· {c.discountPercent}% OFF</span>
+                              ) : null}
+                              {formattedDate && <span>· {formattedDate}</span>}
+                              <span>
+                                ·{" "}
+                                <strong style={{ color: "#1f6f43" }}>
+                                  {c.sentCount} sent
+                                </strong>{" "}
+                                /{" "}
+                                <strong
+                                  style={{
+                                    color:
+                                      c.failedCount > 0 ? "#b42318" : "#7b665b",
+                                  }}
+                                >
+                                  {c.failedCount} failed
+                                </strong>
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className={styles.msgActions}>
+                            <button
+                              type="button"
+                              className={styles.btnOutline}
+                              onClick={() =>
+                                setExpandedCampaignId(isExpanded ? null : c.id)
+                              }
+                            >
+                              {isExpanded ? "Hide Message" : "View Message"}
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.btnOutline}
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(
+                                    c.targetUrl
+                                      ? `${c.title}\n\n${c.message}\n\n${c.targetUrl}`
+                                      : `${c.title}\n\n${c.message}`,
+                                  );
+                                  toast.success("Message copied to clipboard.");
+                                } catch {
+                                  toast.error("Could not copy message.");
+                                }
+                              }}
+                            >
+                              Copy
+                            </button>
+                          </div>
+                        </div>
+
+                        {!isExpanded && c.message && (
+                          <p
+                            style={{
+                              margin: 0,
+                              fontSize: "13px",
+                              color: "#4a3a31",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              display: "-webkit-box",
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: "vertical",
+                            }}
+                          >
+                            {c.message}
+                          </p>
+                        )}
+
+                        {isExpanded && (
+                          <div className={styles.previewGrid}>
+                            {showWa && (
+                              <div className={styles.previewCard}>
+                                <div className={styles.previewHead}>
+                                  <span className={styles.badgeWhatsapp}>
+                                    WhatsApp Message
+                                  </span>
+                                </div>
+                                <div className={styles.waBubble}>
+                                  {c.imageUrl && (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                    <img
+                                      src={c.imageUrl}
+                                      alt={c.title}
+                                      className={styles.previewImg}
+                                    />
+                                  )}
+                                  <strong>{c.title}</strong>
+                                  {"\n"}
+                                  {c.message}
+                                  {c.targetUrl && (
+                                    <>
+                                      {"\n\n"}
+                                      <a
+                                        href={c.targetUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        style={{
+                                          color: "#137333",
+                                          textDecoration: "underline",
+                                        }}
+                                      >
+                                        {c.targetUrl}
+                                      </a>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {showSms && (
+                              <div className={styles.previewCard}>
+                                <div className={styles.previewHead}>
+                                  <span className={styles.badgeSms}>
+                                    SMS Message
+                                  </span>
+                                  <span className={styles.hint}>
+                                    {(c.message || "").length} chars
+                                  </span>
+                                </div>
+                                <div className={styles.smsBubble}>
+                                  {c.title}
+                                  {"\n\n"}
+                                  {c.message}
+                                  {c.targetUrl ? `\n\n${c.targetUrl}` : ""}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </section>
         </>
       )}

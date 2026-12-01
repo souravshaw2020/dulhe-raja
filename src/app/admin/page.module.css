@@ -288,3 +288,154 @@
   color: #4a3a31;
   line-height: 1.5;
 }
+
+.previewGrid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.previewCard {
+  border: 1px solid #e7daca;
+  background: #fcfaf7;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.previewHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.badgeWhatsapp {
+  display: inline-block;
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: #e6f4ea;
+  color: #137333;
+  border: 1px solid #b7dfc2;
+}
+
+.badgeSms {
+  display: inline-block;
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: #eef2ff;
+  color: #294596;
+  border: 1px solid #c7d2fe;
+}
+
+.badgeBoth {
+  display: inline-block;
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: #f4eadf;
+  color: var(--site-primary);
+  border: 1px solid #d9c8b7;
+}
+
+.waBubble {
+  background: #e7ffdb;
+  border: 1px solid #c6e8b8;
+  border-radius: 10px 10px 10px 2px;
+  padding: 11px 13px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1f2937;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.smsBubble {
+  background: #f3f4f6;
+  border: 1px solid #d1d5db;
+  border-radius: 10px 10px 10px 2px;
+  padding: 11px 13px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1f2937;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.previewImg {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  display: block;
+}
+
+.msgToolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.msgFilters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.msgList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.msgCard {
+  border: 1px solid #e7daca;
+  background: #ffffff;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.msgCardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.msgMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 11px;
+  color: #7b665b;
+}
+
+.msgActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
