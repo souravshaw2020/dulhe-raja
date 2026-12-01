@@ -103,6 +103,21 @@ const CSV_REQUIRED_HEADERS: Record<string, string> = {
     "Required columns: customerName*, customerPhone*, chest*, waist*, shoulderWidth*, armLength*. Optional: id, customerEmail, kurtaLength, neck, hip, fittingType (SLIM | REGULAR | COMFORT), notes",
 };
 
+const STANDARD_SIZES: readonly string[] = [
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+  "36",
+  "38",
+  "40",
+  "42",
+  "44",
+  "46",
+  "Free Size",
+];
+
 export default function AdminPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
@@ -1172,14 +1187,7 @@ export default function AdminPage() {
                 className={styles.full}
                 style={{ borderTop: "1px solid #e7daca", paddingTop: "14px" }}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "10px",
-                  }}
-                >
+                <div className={styles.sectionHeader}>
                   <div>
                     <strong style={{ fontSize: "13px" }}>
                       Product Variants<span className={styles.req}>*</span>
@@ -1198,149 +1206,152 @@ export default function AdminPage() {
                   </button>
                 </div>
 
-                {variants.map((v, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1.2fr 0.7fr 1.2fr 0.7fr 1fr auto",
-                      gap: "8px",
-                      marginBottom: "10px",
-                      alignItems: "start",
-                    }}
-                  >
-                    <div className={styles.field}>
-                      <label className={styles.fieldLabel}>
-                        Color<span className={styles.req}>*</span>
-                      </label>
-                      <input
-                        required
-                        placeholder="Maroon & Gold"
-                        className={`${styles.input} ${prodErrors[`variant_color_${idx}`] ? styles.inputError : ""}`}
-                        value={v.color}
-                        onChange={(e) =>
-                          updateVariantRow(idx, "color", e.target.value)
-                        }
-                      />
-                      {prodErrors[`variant_color_${idx}`] && (
-                        <span className={styles.fieldError}>
-                          {prodErrors[`variant_color_${idx}`]}
-                        </span>
+                {variants.map((v, idx) => {
+                  const isStandardSize = STANDARD_SIZES.includes(v.size);
+                  return (
+                    <div key={idx} className={styles.variantRow}>
+                      <div className={styles.field}>
+                        <label className={styles.fieldLabel}>
+                          Color<span className={styles.req}>*</span>
+                        </label>
+                        <input
+                          required
+                          placeholder="Maroon & Gold"
+                          className={`${styles.input} ${prodErrors[`variant_color_${idx}`] ? styles.inputError : ""}`}
+                          value={v.color}
+                          onChange={(e) =>
+                            updateVariantRow(idx, "color", e.target.value)
+                          }
+                        />
+                        {prodErrors[`variant_color_${idx}`] && (
+                          <span className={styles.fieldError}>
+                            {prodErrors[`variant_color_${idx}`]}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className={styles.field}>
+                        <label className={styles.fieldLabel}>
+                          Size<span className={styles.req}>*</span>
+                        </label>
+                        <select
+                          required={isStandardSize}
+                          className={`${styles.select} ${prodErrors[`variant_size_${idx}`] ? styles.inputError : ""}`}
+                          value={isStandardSize ? v.size : "__CUSTOM__"}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            updateVariantRow(
+                              idx,
+                              "size",
+                              val === "__CUSTOM__" ? "" : val,
+                            );
+                          }}
+                        >
+                          {STANDARD_SIZES.map((sz) => (
+                            <option key={sz} value={sz}>
+                              {sz}
+                            </option>
+                          ))}
+                          <option value="__CUSTOM__">Custom...</option>
+                        </select>
+                        {!isStandardSize && (
+                          <input
+                            required
+                            placeholder="Enter size (e.g. 48)"
+                            className={`${styles.input} ${prodErrors[`variant_size_${idx}`] ? styles.inputError : ""}`}
+                            value={v.size}
+                            onChange={(e) =>
+                              updateVariantRow(idx, "size", e.target.value)
+                            }
+                          />
+                        )}
+                        {prodErrors[`variant_size_${idx}`] && (
+                          <span className={styles.fieldError}>
+                            {prodErrors[`variant_size_${idx}`]}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className={styles.field}>
+                        <label className={styles.fieldLabel}>
+                          SKU<span className={styles.req}>*</span>
+                        </label>
+                        <input
+                          required
+                          minLength={3}
+                          placeholder="SHR-VEL-MAR-M"
+                          className={`${styles.input} ${prodErrors[`variant_sku_${idx}`] ? styles.inputError : ""}`}
+                          value={v.sku}
+                          onChange={(e) =>
+                            updateVariantRow(idx, "sku", e.target.value)
+                          }
+                        />
+                        {prodErrors[`variant_sku_${idx}`] && (
+                          <span className={styles.fieldError}>
+                            {prodErrors[`variant_sku_${idx}`]}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className={styles.field}>
+                        <label className={styles.fieldLabel}>
+                          Stock<span className={styles.req}>*</span>
+                        </label>
+                        <input
+                          required
+                          type="number"
+                          min="0"
+                          placeholder="2"
+                          className={`${styles.input} ${prodErrors[`variant_stock_${idx}`] ? styles.inputError : ""}`}
+                          value={v.stock}
+                          onChange={(e) =>
+                            updateVariantRow(idx, "stock", e.target.value)
+                          }
+                        />
+                        {prodErrors[`variant_stock_${idx}`] && (
+                          <span className={styles.fieldError}>
+                            {prodErrors[`variant_stock_${idx}`]}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className={styles.field}>
+                        <label className={styles.fieldLabel}>
+                          +Price Adj (Opt)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="e.g. 1000"
+                          className={`${styles.input} ${prodErrors[`variant_adj_${idx}`] ? styles.inputError : ""}`}
+                          value={v.priceAdjustment}
+                          onChange={(e) =>
+                            updateVariantRow(
+                              idx,
+                              "priceAdjustment",
+                              e.target.value,
+                            )
+                          }
+                        />
+                        {prodErrors[`variant_adj_${idx}`] && (
+                          <span className={styles.fieldError}>
+                            {prodErrors[`variant_adj_${idx}`]}
+                          </span>
+                        )}
+                      </div>
+
+                      {variants.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeVariantRow(idx)}
+                          className={`${styles.btnDanger} ${styles.variantRemoveBtn}`}
+                        >
+                          Remove
+                        </button>
                       )}
                     </div>
-
-                    <div className={styles.field}>
-                      <label className={styles.fieldLabel}>
-                        Size<span className={styles.req}>*</span>
-                      </label>
-                      <input
-                        required
-                        list="size-suggestions"
-                        placeholder="S/M/L/XL"
-                        className={`${styles.input} ${prodErrors[`variant_size_${idx}`] ? styles.inputError : ""}`}
-                        value={v.size}
-                        onChange={(e) =>
-                          updateVariantRow(idx, "size", e.target.value)
-                        }
-                      />
-                      {prodErrors[`variant_size_${idx}`] && (
-                        <span className={styles.fieldError}>
-                          {prodErrors[`variant_size_${idx}`]}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className={styles.field}>
-                      <label className={styles.fieldLabel}>
-                        SKU<span className={styles.req}>*</span>
-                      </label>
-                      <input
-                        required
-                        minLength={3}
-                        placeholder="SHR-VEL-MAR-M"
-                        className={`${styles.input} ${prodErrors[`variant_sku_${idx}`] ? styles.inputError : ""}`}
-                        value={v.sku}
-                        onChange={(e) =>
-                          updateVariantRow(idx, "sku", e.target.value)
-                        }
-                      />
-                      {prodErrors[`variant_sku_${idx}`] && (
-                        <span className={styles.fieldError}>
-                          {prodErrors[`variant_sku_${idx}`]}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className={styles.field}>
-                      <label className={styles.fieldLabel}>
-                        Stock<span className={styles.req}>*</span>
-                      </label>
-                      <input
-                        required
-                        type="number"
-                        min="0"
-                        placeholder="2"
-                        className={`${styles.input} ${prodErrors[`variant_stock_${idx}`] ? styles.inputError : ""}`}
-                        value={v.stock}
-                        onChange={(e) =>
-                          updateVariantRow(idx, "stock", e.target.value)
-                        }
-                      />
-                      {prodErrors[`variant_stock_${idx}`] && (
-                        <span className={styles.fieldError}>
-                          {prodErrors[`variant_stock_${idx}`]}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className={styles.field}>
-                      <label className={styles.fieldLabel}>
-                        +Price Adj (Opt)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        placeholder="e.g. 1000"
-                        className={`${styles.input} ${prodErrors[`variant_adj_${idx}`] ? styles.inputError : ""}`}
-                        value={v.priceAdjustment}
-                        onChange={(e) =>
-                          updateVariantRow(
-                            idx,
-                            "priceAdjustment",
-                            e.target.value,
-                          )
-                        }
-                      />
-                      {prodErrors[`variant_adj_${idx}`] && (
-                        <span className={styles.fieldError}>
-                          {prodErrors[`variant_adj_${idx}`]}
-                        </span>
-                      )}
-                    </div>
-
-                    {variants.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeVariantRow(idx)}
-                        className={styles.btnDanger}
-                        style={{ marginTop: "20px" }}
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                ))}
-                <datalist id="size-suggestions">
-                  <option value="S" />
-                  <option value="M" />
-                  <option value="L" />
-                  <option value="XL" />
-                  <option value="XXL" />
-                  <option value="38" />
-                  <option value="40" />
-                  <option value="42" />
-                  <option value="44" />
-                </datalist>
+                  );
+                })}
               </div>
 
               {/* Multi-Image Builder */}
@@ -1348,14 +1359,7 @@ export default function AdminPage() {
                 className={styles.full}
                 style={{ borderTop: "1px solid #e7daca", paddingTop: "14px" }}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "10px",
-                  }}
-                >
+                <div className={styles.sectionHeader}>
                   <div>
                     <strong style={{ fontSize: "13px" }}>
                       Product Images<span className={styles.req}>*</span>
@@ -1379,16 +1383,7 @@ export default function AdminPage() {
                 )}
 
                 {images.map((img, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1.4fr 1fr auto auto auto",
-                      gap: "8px",
-                      marginBottom: "10px",
-                      alignItems: "start",
-                    }}
-                  >
+                  <div key={idx} className={styles.imageRow}>
                     <div className={styles.field}>
                       <label className={styles.fieldLabel}>
                         Image URL<span className={styles.req}>*</span>
@@ -1436,15 +1431,7 @@ export default function AdminPage() {
                       />
                     </div>
 
-                    <label
-                      style={{
-                        fontSize: "12px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        marginTop: "26px",
-                      }}
-                    >
+                    <label className={styles.imageRowPrimary}>
                       <input
                         type="radio"
                         name="primaryImage"
@@ -1455,11 +1442,10 @@ export default function AdminPage() {
                     </label>
 
                     <label
-                      className={styles.btnOutline}
+                      className={`${styles.btnOutline} ${styles.imageRowAction}`}
                       style={{
                         cursor: "pointer",
                         textAlign: "center",
-                        marginTop: "20px",
                       }}
                     >
                       {uploadingIdx === idx ? "Uploading..." : "Upload S3"}
@@ -1475,8 +1461,7 @@ export default function AdminPage() {
                       <button
                         type="button"
                         onClick={() => removeImageRow(idx)}
-                        className={styles.btnDanger}
-                        style={{ marginTop: "20px" }}
+                        className={`${styles.btnDanger} ${styles.imageRowAction}`}
                       >
                         ×
                       </button>
@@ -1814,7 +1799,7 @@ export default function AdminPage() {
                                 })
                               }
                               style={{
-                                width: "54px",
+                                width: "70px",
                                 padding: "3px 6px",
                                 border: "1px solid #d9c8b7",
                               }}
