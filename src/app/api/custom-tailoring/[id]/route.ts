@@ -14,11 +14,15 @@ const updateTailoringSchema = z.object({
   kurtaLength: z.number().positive().optional().nullable(),
   neck: z.number().positive().optional().nullable(),
   hip: z.number().positive().optional().nullable(),
+  pyjamaLength: z.number().positive().optional().nullable(),
+  inseam: z.number().positive().optional().nullable(),
+  turbanSize: z.number().min(18).max(28).optional().nullable(),
+  footSize: z.string().min(1).max(20).optional().nullable(),
   fittingType: z.enum(["SLIM", "REGULAR", "COMFORT"]).optional(),
   notes: z.string().optional().nullable(),
 });
 
-// GET /api/custom-tailoring/[id]
+// GET /api/custom-tailoring/[id] (Admin only)
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },

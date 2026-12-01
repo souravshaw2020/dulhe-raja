@@ -55,11 +55,20 @@ export default function ProductDetailClient({
     customerName: "",
     customerPhone: "",
     customerEmail: "",
+    // Upper
     chest: "",
     waist: "",
     shoulderWidth: "",
     armLength: "",
     kurtaLength: "",
+    neck: "",
+    // Lower
+    hip: "",
+    pyjamaLength: "",
+    inseam: "",
+    // Turban & Foot
+    turbanSize: "",
+    footSize: "",
     fittingType: "REGULAR",
     notes: "",
   });
@@ -114,6 +123,16 @@ export default function ProductDetailClient({
           kurtaLength: tailorForm.kurtaLength
             ? Number(tailorForm.kurtaLength)
             : undefined,
+          neck: tailorForm.neck ? Number(tailorForm.neck) : undefined,
+          hip: tailorForm.hip ? Number(tailorForm.hip) : undefined,
+          pyjamaLength: tailorForm.pyjamaLength
+            ? Number(tailorForm.pyjamaLength)
+            : undefined,
+          inseam: tailorForm.inseam ? Number(tailorForm.inseam) : undefined,
+          turbanSize: tailorForm.turbanSize
+            ? Number(tailorForm.turbanSize)
+            : undefined,
+          footSize: tailorForm.footSize.trim() || undefined,
           fittingType: tailorForm.fittingType,
           notes: tailorForm.notes || undefined,
         }),
@@ -303,11 +322,25 @@ export default function ProductDetailClient({
                       })
                     }
                   />
+
+                  <span
+                    className={styles.fullSpan}
+                    style={{
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      opacity: 0.75,
+                      marginTop: "0.25rem",
+                    }}
+                  >
+                    Upper Body Measurements (Inches)
+                  </span>
                   <input
                     required
                     type="number"
                     step="0.1"
-                    placeholder="Chest (in)"
+                    placeholder="Chest (in) *"
                     value={tailorForm.chest}
                     onChange={(e) =>
                       setTailorForm({ ...tailorForm, chest: e.target.value })
@@ -317,7 +350,7 @@ export default function ProductDetailClient({
                     required
                     type="number"
                     step="0.1"
-                    placeholder="Waist (in)"
+                    placeholder="Waist (in) *"
                     value={tailorForm.waist}
                     onChange={(e) =>
                       setTailorForm({ ...tailorForm, waist: e.target.value })
@@ -327,7 +360,7 @@ export default function ProductDetailClient({
                     required
                     type="number"
                     step="0.1"
-                    placeholder="Shoulder Width (in)"
+                    placeholder="Shoulder Width (in) *"
                     value={tailorForm.shoulderWidth}
                     onChange={(e) =>
                       setTailorForm({
@@ -340,7 +373,7 @@ export default function ProductDetailClient({
                     required
                     type="number"
                     step="0.1"
-                    placeholder="Arm Length (in)"
+                    placeholder="Arm Length (in) *"
                     value={tailorForm.armLength}
                     onChange={(e) =>
                       setTailorForm({
@@ -352,7 +385,7 @@ export default function ProductDetailClient({
                   <input
                     type="number"
                     step="0.1"
-                    placeholder="Kurta Length (optional)"
+                    placeholder="Kurta / Sherwani Length (optional)"
                     value={tailorForm.kurtaLength}
                     onChange={(e) =>
                       setTailorForm({
@@ -361,7 +394,99 @@ export default function ProductDetailClient({
                       })
                     }
                   />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="Neck / Collar (optional)"
+                    value={tailorForm.neck}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, neck: e.target.value })
+                    }
+                  />
+
+                  <span
+                    className={styles.fullSpan}
+                    style={{
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      opacity: 0.75,
+                      marginTop: "0.25rem",
+                    }}
+                  >
+                    Lower Body Measurements (Inches)
+                  </span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="Hip (optional)"
+                    value={tailorForm.hip}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, hip: e.target.value })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="Pyjama / Trouser Length (optional)"
+                    value={tailorForm.pyjamaLength}
+                    onChange={(e) =>
+                      setTailorForm({
+                        ...tailorForm,
+                        pyjamaLength: e.target.value,
+                      })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="Inseam (optional)"
+                    value={tailorForm.inseam}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, inseam: e.target.value })
+                    }
+                  />
+
+                  <span
+                    className={styles.fullSpan}
+                    style={{
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                      letterSpacing: "0.06em",
+                      textTransform: "uppercase",
+                      opacity: 0.75,
+                      marginTop: "0.25rem",
+                    }}
+                  >
+                    Turban &amp; Footwear
+                  </span>
+                  <input
+                    type="number"
+                    step="0.25"
+                    min={18}
+                    max={28}
+                    placeholder="Turban / Safa Size (in, 18–28)"
+                    value={tailorForm.turbanSize}
+                    onChange={(e) =>
+                      setTailorForm({
+                        ...tailorForm,
+                        turbanSize: e.target.value,
+                      })
+                    }
+                  />
+                  <input
+                    type="text"
+                    maxLength={20}
+                    placeholder="Foot / Mojari Size (e.g. UK 9)"
+                    value={tailorForm.footSize}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, footSize: e.target.value })
+                    }
+                  />
+
                   <select
+                    className={styles.fullSpan}
                     value={tailorForm.fittingType}
                     onChange={(e) =>
                       setTailorForm({

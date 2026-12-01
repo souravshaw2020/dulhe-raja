@@ -99,6 +99,12 @@ export async function GET(
         const rows = await prisma.customTailoringProfile.findMany({
           orderBy: { createdAt: "desc" },
         });
+
+        const formatted = rows.map((r) => ({
+          ...r,
+          customerPhone: `="${r.customerPhone}"`,
+        }));
+
         csv = buildCsv(
           [
             "id",
@@ -112,11 +118,15 @@ export async function GET(
             "kurtaLength",
             "neck",
             "hip",
+            "pyjamaLength",
+            "inseam",
+            "turbanSize",
+            "footSize",
             "fittingType",
             "notes",
             "createdAt",
           ],
-          rows,
+          formatted,
         );
         filename = "custom-tailoring-profiles.csv";
         break;
@@ -126,6 +136,12 @@ export async function GET(
         const rows = await prisma.customerSubscriber.findMany({
           orderBy: { createdAt: "desc" },
         });
+
+        const formatted = rows.map((r) => ({
+          ...r,
+          phone: `="${r.phone}"`,
+        }));
+
         csv = buildCsv(
           [
             "id",
@@ -137,7 +153,7 @@ export async function GET(
             "createdAt",
             "updatedAt",
           ],
-          rows,
+          formatted,
         );
         filename = "customer-subscribers.csv";
         break;

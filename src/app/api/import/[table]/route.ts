@@ -88,6 +88,10 @@ const tailoringRowSchema = z.object({
   kurtaLength: z.string().optional(),
   neck: z.string().optional(),
   hip: z.string().optional(),
+  pyjamaLength: z.string().optional(),
+  inseam: z.string().optional(),
+  turbanSize: z.string().optional(),
+  footSize: z.string().optional(),
   fittingType: z
     .enum(["SLIM", "REGULAR", "COMFORT"])
     .optional()
@@ -399,16 +403,22 @@ export async function POST(
           const kurtaLength = toOptionalNumber(d.kurtaLength);
           const neck = toOptionalNumber(d.neck);
           const hip = toOptionalNumber(d.hip);
+          const pyjamaLength = toOptionalNumber(d.pyjamaLength);
+          const inseam = toOptionalNumber(d.inseam);
+          const turbanSize = toOptionalNumber(d.turbanSize);
 
           if (
             kurtaLength === "INVALID" ||
             neck === "INVALID" ||
-            hip === "INVALID"
+            hip === "INVALID" ||
+            pyjamaLength === "INVALID" ||
+            inseam === "INVALID" ||
+            turbanSize === "INVALID"
           ) {
             errors.push({
               row: rowNumber,
               error:
-                "kurtaLength, neck, and hip must be valid numbers when provided",
+                "Optional measurement fields must be valid numbers when provided",
             });
             continue;
           }
@@ -430,6 +440,10 @@ export async function POST(
             kurtaLength,
             neck,
             hip,
+            pyjamaLength,
+            inseam,
+            turbanSize,
+            footSize: d.footSize?.trim() || null,
             fittingType: d.fittingType || "REGULAR",
             notes: d.notes || null,
           };

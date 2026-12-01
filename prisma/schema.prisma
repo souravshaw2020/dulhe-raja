@@ -90,16 +90,25 @@ model CustomTailoringProfile {
   customerPhone String
   customerEmail String?
 
-  // Measurements in inches
+  // Upper Body Measurements in inches
   chest         Decimal  @db.Decimal(5, 2)
   waist         Decimal  @db.Decimal(5, 2)
   shoulderWidth Decimal  @db.Decimal(5, 2)
   armLength     Decimal  @db.Decimal(5, 2)
   kurtaLength   Decimal? @db.Decimal(5, 2)
   neck          Decimal? @db.Decimal(5, 2)
-  hip           Decimal? @db.Decimal(5, 2)
-  fittingType   String   @default("REGULAR") // SLIM, REGULAR, COMFORT
-  notes         String?
+
+  // Lower body measurements (inches)
+  hip          Decimal? @db.Decimal(5, 2)
+  pyjamaLength Decimal? @db.Decimal(5, 2)
+  inseam       Decimal? @db.Decimal(5, 2)
+
+  // Turban (Safa / Pagdi) & Footwear (Mojari / Jutti)
+  turbanSize Decimal? @db.Decimal(4, 2) // Head circumference in inches (e.g. 22.5)
+  footSize   String? // e.g. "UK 8", "UK 9", "EU 43"
+
+  fittingType String  @default("REGULAR") // SLIM, REGULAR, COMFORT
+  notes       String?
 
   orderItems OrderItem[]
   createdAt  DateTime    @default(now())
