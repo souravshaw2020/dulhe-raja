@@ -21,6 +21,7 @@ CREATE TABLE "products" (
     "category" "Category" NOT NULL,
     "fabricType" TEXT NOT NULL,
     "basePrice" DECIMAL(10,2) NOT NULL,
+    "discountPercent" INTEGER,
     "allowsCustomTailoring" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -65,6 +66,10 @@ CREATE TABLE "custom_tailoring_profiles" (
     "kurtaLength" DECIMAL(5,2),
     "neck" DECIMAL(5,2),
     "hip" DECIMAL(5,2),
+    "pyjamaLength" DECIMAL(5,2),
+    "inseam" DECIMAL(5,2),
+    "turbanSize" DECIMAL(4,2),
+    "footSize" TEXT,
     "fittingType" TEXT NOT NULL DEFAULT 'REGULAR',
     "notes" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -150,13 +155,34 @@ CREATE TABLE "notification_campaigns" (
 );
 
 -- CreateIndex
+CREATE INDEX "products_category_idx" ON "products"("category");
+
+-- CreateIndex
+CREATE INDEX "products_basePrice_idx" ON "products"("basePrice");
+
+-- CreateIndex
+CREATE INDEX "products_createdAt_idx" ON "products"("createdAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "product_variants_sku_key" ON "product_variants"("sku");
+
+-- CreateIndex
+CREATE INDEX "product_variants_productId_idx" ON "product_variants"("productId");
+
+-- CreateIndex
+CREATE INDEX "product_variants_size_color_idx" ON "product_variants"("size", "color");
+
+-- CreateIndex
+CREATE INDEX "product_images_productId_isPrimary_idx" ON "product_images"("productId", "isPrimary");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "orders_orderNumber_key" ON "orders"("orderNumber");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "customer_subscribers_phone_key" ON "customer_subscribers"("phone");
+
+-- CreateIndex
+CREATE INDEX "customer_subscribers_isActive_idx" ON "customer_subscribers"("isActive");
 
 -- AddForeignKey
 ALTER TABLE "product_variants" ADD CONSTRAINT "product_variants_productId_fkey" FOREIGN KEY ("productId") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatINR } from "@/lib/session";
 import styles from "./page.module.css";
 import Loader from "@/components/Loader";
+import { useToast, type ToastVariant } from "@/components/ToastProvider";
 
 // type AdminTab = "products" | "orders" | "broadcasts" | "csv";
 type AdminTab = "products" | "broadcasts" | "csv";
@@ -30,6 +31,7 @@ interface ProductRow {
   category: string;
   fabricType: string;
   basePrice: string | number;
+  discountPercent?: number | null;
   allowsCustomTailoring: boolean;
   variants: {
     id: string;
@@ -92,7 +94,7 @@ const EXPORT_TABLES = [
 
 const CSV_REQUIRED_HEADERS: Record<string, string> = {
   products:
-    "Required columns: name*, category* (SHERWANI | KURTA | PYJAMA | INDO_WESTERN), fabricType*, basePrice* (> 0). Optional: id, description, allowsCustomTailoring, color, size, sku, stock, s3Url",
+    "Required columns: name*, category* (SHERWANI | KURTA | PYJAMA | INDO_WESTERN), fabricType*, basePrice* (> 0). Optional: id, description, discountPercent (0–99), allowsCustomTailoring, color, size, sku, stock, s3Url",
   variants:
     "Required columns: productId*, color*, size*, sku* (min 3 chars), stock* (>= 0). Optional: id, priceAdjustment",
   images:
@@ -119,6 +121,7 @@ const STANDARD_SIZES: readonly string[] = [
 ];
 
 export default function AdminPage() {
+  const { toast } = useToast();
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [loginForm, setLoginForm] = useState({ email: "", password: "" });
@@ -126,6 +129,11 @@ export default function AdminPage() {
 
   const [tab, setTab] = useState<AdminTab>("products");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const notifyStatus = (msg: string | null, variant: ToastVariant = "info") => {
+    setStatusMsg(msg);
+    if (msg) toast[variant](msg);
+  };
 
   // Data states
   const [products, setProducts] = useState<ProductRow[]>([]);
@@ -140,6 +148,7 @@ export default function AdminPage() {
     category: "SHERWANI",
     fabricType: "Velvet",
     basePrice: "",
+    discountPercent: "",
     allowsCustomTailoring: true,
   });
 
@@ -168,6 +177,7 @@ export default function AdminPage() {
     category: "SHERWANI",
     fabricType: "",
     basePrice: "",
+    discountPercent: "",
     allowsCustomTailoring: true,
   });
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
@@ -246,7 +256,7 @@ export default function AdminPage() {
         setSubscriberCount(subs.length);
       }
     } catch {
-      setStatusMsg("Failed to refresh dashboard data.");
+      notifyStatus("Failed to refresh dashboard data.", "error");
     }
   };
 
@@ -266,7 +276,9 @@ export default function AdminPage() {
     e.preventDefault();
     setLoginError(null);
     if (!loginForm.email.trim() || !loginForm.password.trim()) {
-      setLoginError("Both email and password are required.");
+      const msg = "Both email and password are required.";
+      setLoginError(msg);
+      toast.warning(msg);
       return;
     }
     try {
@@ -276,19 +288,25 @@ export default function AdminPage() {
         body: JSON.stringify(loginForm),
       });
       if (!res.ok) {
-        setLoginError("Invalid email or password.");
+        const msg = "Invalid email or password.";
+        setLoginError(msg);
+        toast.error(msg);
         return;
       }
       setAuthenticated(true);
+      toast.success("Signed in to Dulhe Raja Admin.");
       await loadAdminData();
     } catch {
-      setLoginError("Network error signing in.");
+      const msg = "Network error signing in.";
+      setLoginError(msg);
+      toast.error(msg);
     }
   };
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setAuthenticated(false);
+    toast.info("Signed out.");
   };
 
   const addVariantRow = () => {
@@ -353,8 +371,9 @@ export default function AdminPage() {
     const MAX_FILE_SIZE_MB = 10;
     const MAX_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
     if (file.size > MAX_BYTES) {
-      setStatusMsg(
+      notifyStatus(
         `Image #${idx + 1} (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the ${MAX_FILE_SIZE_MB} MB limit.`,
+        "warning",
       );
       e.target.value = "";
       return;
@@ -379,7 +398,7 @@ export default function AdminPage() {
         error?: string;
       };
       if (!signRes.ok || !signData.signedUrl || !signData.fileUrl) {
-        setStatusMsg(signData.error || "Failed to get S3 upload URL.");
+        notifyStatus(signData.error || "Failed to get S3 upload URL.", "error");
         return;
       }
 
@@ -390,7 +409,7 @@ export default function AdminPage() {
       });
 
       if (!putRes.ok) {
-        setStatusMsg("S3 upload failed. Check bucket CORS settings.");
+        notifyStatus("S3 upload failed. Check bucket CORS settings.", "error");
         return;
       }
 
@@ -399,9 +418,9 @@ export default function AdminPage() {
           i === idx ? { ...img, s3Url: signData.fileUrl! } : img,
         ),
       );
-      setStatusMsg(`Image #${idx + 1} uploaded to S3.`);
+      notifyStatus(`Image #${idx + 1} uploaded to S3.`, "success");
     } catch {
-      setStatusMsg("Error uploading image.");
+      notifyStatus("Error uploading image.", "error");
     } finally {
       setUploadingIdx(null);
       e.target.value = "";
@@ -420,6 +439,17 @@ export default function AdminPage() {
     const price = Number(newProd.basePrice);
     if (!newProd.basePrice || Number.isNaN(price) || price <= 0) {
       errs.basePrice = "Base price must be greater than 0.";
+    }
+    if (newProd.discountPercent.trim() !== "") {
+      const disc = Number(newProd.discountPercent);
+      if (
+        Number.isNaN(disc) ||
+        !Number.isInteger(disc) ||
+        disc < 0 ||
+        disc > 99
+      ) {
+        errs.discountPercent = "Discount must be a whole number from 0 to 99.";
+      }
     }
 
     const skus = new Set<string>();
@@ -466,7 +496,10 @@ export default function AdminPage() {
     setStatusMsg(null);
 
     if (!validateNewProduct()) {
-      setStatusMsg("Please fix the highlighted required fields below.");
+      notifyStatus(
+        "Please fix the highlighted required fields below.",
+        "warning",
+      );
       return;
     }
 
@@ -496,6 +529,10 @@ export default function AdminPage() {
           category: newProd.category,
           fabricType: newProd.fabricType.trim(),
           basePrice: Number(newProd.basePrice),
+          discountPercent:
+            newProd.discountPercent.trim() !== ""
+              ? Number(newProd.discountPercent)
+              : null,
           allowsCustomTailoring: newProd.allowsCustomTailoring,
           variants: formattedVariants,
           images: formattedImages,
@@ -504,22 +541,24 @@ export default function AdminPage() {
 
       const data = (await res.json()) as { error?: string; details?: unknown };
       if (!res.ok) {
-        setStatusMsg(
+        notifyStatus(
           data.details
             ? `${data.error}: ${JSON.stringify(data.details)}`
             : data.error || "Failed to create product.",
+          "error",
         );
         return;
       }
 
       setProdErrors({});
-      setStatusMsg("Product created with all variants and images.");
+      notifyStatus("Product created with all variants and images.", "success");
       setNewProd({
         name: "",
         description: "",
         category: "SHERWANI",
         fabricType: "Velvet",
         basePrice: "",
+        discountPercent: "",
         allowsCustomTailoring: true,
       });
       setVariants([
@@ -528,7 +567,7 @@ export default function AdminPage() {
       setImages([{ s3Url: "", altText: "", isPrimary: true }]);
       await loadAdminData();
     } catch {
-      setStatusMsg("Network error creating product.");
+      notifyStatus("Network error creating product.", "error");
     }
   };
 
@@ -541,6 +580,10 @@ export default function AdminPage() {
       category: p.category,
       fabricType: p.fabricType,
       basePrice: String(p.basePrice),
+      discountPercent:
+        p.discountPercent && p.discountPercent > 0
+          ? String(p.discountPercent)
+          : "",
       allowsCustomTailoring: p.allowsCustomTailoring,
     });
   };
@@ -560,6 +603,17 @@ export default function AdminPage() {
     if (!editProd.basePrice || Number(editProd.basePrice) <= 0) {
       errs.basePrice = "Base price must be greater than 0.";
     }
+    if (editProd.discountPercent.trim() !== "") {
+      const disc = Number(editProd.discountPercent);
+      if (
+        Number.isNaN(disc) ||
+        !Number.isInteger(disc) ||
+        disc < 0 ||
+        disc > 99
+      ) {
+        errs.discountPercent = "Discount must be a whole number from 0 to 99.";
+      }
+    }
     setEditErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
@@ -573,21 +627,25 @@ export default function AdminPage() {
           category: editProd.category,
           fabricType: editProd.fabricType.trim(),
           basePrice: Number(editProd.basePrice),
+          discountPercent:
+            editProd.discountPercent.trim() !== ""
+              ? Number(editProd.discountPercent)
+              : null,
           allowsCustomTailoring: editProd.allowsCustomTailoring,
         }),
       });
 
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
-        setStatusMsg(data.error || "Failed to update product.");
+        notifyStatus(data.error || "Failed to update product.", "error");
         return;
       }
 
-      setStatusMsg("Product details updated.");
+      notifyStatus("Product details updated.", "success");
       setEditingId(null);
       await loadAdminData();
     } catch {
-      setStatusMsg("Network error updating product.");
+      notifyStatus("Network error updating product.", "error");
     }
   };
 
@@ -597,13 +655,13 @@ export default function AdminPage() {
       const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
-        setStatusMsg(data.error || "Failed to delete product.");
+        notifyStatus(data.error || "Failed to delete product.", "error");
         return;
       }
-      setStatusMsg("Product deleted.");
+      notifyStatus("Product deleted.", "success");
       await loadAdminData();
     } catch {
-      setStatusMsg("Network error deleting product.");
+      notifyStatus("Network error deleting product.", "error");
     }
   };
 
@@ -629,7 +687,10 @@ export default function AdminPage() {
       Number.isNaN(parsedStock) ||
       parsedStock < 0
     ) {
-      setStatusMsg("Variant color, size, and non-negative stock are required.");
+      notifyStatus(
+        "Variant color, size, and non-negative stock are required.",
+        "warning",
+      );
       return;
     }
 
@@ -639,7 +700,7 @@ export default function AdminPage() {
         : null;
 
     if (adj !== null && Number.isNaN(adj)) {
-      setStatusMsg("Price adjustment must be a valid number.");
+      notifyStatus("Price adjustment must be a valid number.", "warning");
       return;
     }
 
@@ -657,15 +718,15 @@ export default function AdminPage() {
 
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
-        setStatusMsg(data.error || "Failed to update variant.");
+        notifyStatus(data.error || "Failed to update variant.", "error");
         return;
       }
 
       setEditingVariantId(null);
-      setStatusMsg("Variant updated.");
+      notifyStatus("Variant updated.", "success");
       await loadAdminData();
     } catch {
-      setStatusMsg("Network error updating variant.");
+      notifyStatus("Network error updating variant.", "error");
     }
   };
 
@@ -677,13 +738,13 @@ export default function AdminPage() {
       });
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
-        setStatusMsg(data.error || "Failed to delete variant.");
+        notifyStatus(data.error || "Failed to delete variant.", "error");
         return;
       }
-      setStatusMsg("Variant deleted.");
+      notifyStatus("Variant deleted.", "success");
       await loadAdminData();
     } catch {
-      setStatusMsg("Network error deleting variant.");
+      notifyStatus("Network error deleting variant.", "error");
     }
   };
 
@@ -694,7 +755,10 @@ export default function AdminPage() {
       !newVariant.size.trim() ||
       newVariant.sku.trim().length < 3
     ) {
-      setStatusMsg("Color, size, and SKU (min 3 chars) are required.");
+      notifyStatus(
+        "Color, size, and SKU (min 3 chars) are required.",
+        "warning",
+      );
       return;
     }
 
@@ -716,7 +780,7 @@ export default function AdminPage() {
 
       if (!res.ok) {
         const data = (await res.json()) as { error?: string };
-        setStatusMsg(data.error || "Failed to add variant.");
+        notifyStatus(data.error || "Failed to add variant.", "error");
         return;
       }
 
@@ -728,10 +792,10 @@ export default function AdminPage() {
         stock: "1",
         priceAdjustment: "",
       });
-      setStatusMsg("Variant added.");
+      notifyStatus("Variant added.", "success");
       await loadAdminData();
     } catch {
-      setStatusMsg("Network error adding variant.");
+      notifyStatus("Network error adding variant.", "error");
     }
   };
 
@@ -798,7 +862,7 @@ export default function AdminPage() {
     setBroadcastErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
-    setStatusMsg("Sending broadcast...");
+    notifyStatus("Sending broadcast...", "info");
 
     const payload: Record<string, unknown> = {
       campaignType: broadcast.campaignType,
@@ -835,30 +899,37 @@ export default function AdminPage() {
       };
 
       if (!res.ok) {
-        setStatusMsg(
+        notifyStatus(
           data.details
             ? `${data.error}: ${JSON.stringify(data.details)}`
             : data.error || "Broadcast failed.",
+          "error",
         );
         return;
       }
 
-      setStatusMsg(
+      notifyStatus(
         `Broadcast sent: ${data.sentCount ?? 0} delivered, ${data.failedCount ?? 0} failed.`,
+        (data.failedCount ?? 0) > 0 && (data.sentCount ?? 0) === 0
+          ? "warning"
+          : "success",
       );
       await loadAdminData();
     } catch {
-      setStatusMsg("Network error sending broadcast.");
+      notifyStatus("Network error sending broadcast.", "error");
     }
   };
 
   const handleCsvImport = async (e: FormEvent) => {
     e.preventDefault();
     if (!importFile) {
-      setImportResult("Please select a .csv file first.");
+      const msg = "Please select a .csv file first.";
+      setImportResult(msg);
+      toast.warning(msg);
       return;
     }
     setImportResult("Importing CSV...");
+    toast.info(`Importing ${importTable} CSV...`);
 
     const formData = new FormData();
     formData.append("file", importFile);
@@ -887,15 +958,25 @@ export default function AdminPage() {
         .join(" | ");
 
       if (!res.ok) {
-        setImportResult(rowDetails || data.error || "CSV import failed.");
+        const errMsg = rowDetails || data.error || "CSV import failed.";
+        setImportResult(errMsg);
+        toast.error(errMsg);
         return;
       }
 
       const summary = `Done: ${data.imported ?? 0} imported, ${data.updated ?? 0} updated, ${data.deleted ?? 0} deleted, ${data.skipped ?? 0} skipped.`;
-      setImportResult(rowDetails ? `${summary} (${rowDetails})` : summary);
+      const fullMsg = rowDetails ? `${summary} (${rowDetails})` : summary;
+      setImportResult(fullMsg);
+      if ((data.skipped ?? 0) > 0) {
+        toast.warning(fullMsg);
+      } else {
+        toast.success(summary);
+      }
       await loadAdminData();
     } catch {
-      setImportResult("Network error importing CSV.");
+      const netMsg = "Network error importing CSV.";
+      setImportResult(netMsg);
+      toast.error(netMsg);
     }
   };
 
@@ -1121,6 +1202,42 @@ export default function AdminPage() {
                 {prodErrors.basePrice && (
                   <span className={styles.fieldError}>
                     {prodErrors.basePrice}
+                  </span>
+                )}
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.fieldLabel}>
+                  Discount % (Optional)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="99"
+                  step="1"
+                  placeholder="e.g. 15"
+                  className={`${styles.input} ${prodErrors.discountPercent ? styles.inputError : ""}`}
+                  value={newProd.discountPercent}
+                  onChange={(e) =>
+                    setNewProd({ ...newProd, discountPercent: e.target.value })
+                  }
+                />
+                {!prodErrors.discountPercent &&
+                  Number(newProd.basePrice) > 0 &&
+                  Number(newProd.discountPercent) > 0 &&
+                  Number(newProd.discountPercent) < 100 && (
+                    <span className={styles.hint}>
+                      Discounted price:{" "}
+                      {formatINR(
+                        Number(newProd.basePrice) *
+                          (1 - Number(newProd.discountPercent) / 100),
+                      )}{" "}
+                      ({newProd.discountPercent}% off)
+                    </span>
+                  )}
+                {prodErrors.discountPercent && (
+                  <span className={styles.fieldError}>
+                    {prodErrors.discountPercent}
                   </span>
                 )}
               </div>
@@ -1560,6 +1677,45 @@ export default function AdminPage() {
                   )}
                 </div>
 
+                <div className={styles.field}>
+                  <label className={styles.fieldLabel}>
+                    Discount % (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="99"
+                    step="1"
+                    placeholder="e.g. 15 (leave blank for none)"
+                    className={`${styles.input} ${editErrors.discountPercent ? styles.inputError : ""}`}
+                    value={editProd.discountPercent}
+                    onChange={(e) =>
+                      setEditProd({
+                        ...editProd,
+                        discountPercent: e.target.value,
+                      })
+                    }
+                  />
+                  {!editErrors.discountPercent &&
+                    Number(editProd.basePrice) > 0 &&
+                    Number(editProd.discountPercent) > 0 &&
+                    Number(editProd.discountPercent) < 100 && (
+                      <span className={styles.hint}>
+                        Discounted price:{" "}
+                        {formatINR(
+                          Number(editProd.basePrice) *
+                            (1 - Number(editProd.discountPercent) / 100),
+                        )}{" "}
+                        ({editProd.discountPercent}% off)
+                      </span>
+                    )}
+                  {editErrors.discountPercent && (
+                    <span className={styles.fieldError}>
+                      {editErrors.discountPercent}
+                    </span>
+                  )}
+                </div>
+
                 <label
                   className={styles.full}
                   style={{
@@ -1641,7 +1797,41 @@ export default function AdminPage() {
                         </div>
                       </td>
                       <td>{p.category.replace("_", " ")}</td>
-                      <td>{formatINR(p.basePrice)}</td>
+                      <td>
+                        {p.discountPercent && p.discountPercent > 0 ? (
+                          <div>
+                            <div style={{ fontWeight: 600 }}>
+                              {formatINR(
+                                Number(p.basePrice) *
+                                  (1 - p.discountPercent / 100),
+                              )}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: "11px",
+                                color: "#7b665b",
+                                display: "flex",
+                                gap: "6px",
+                                alignItems: "center",
+                              }}
+                            >
+                              <span style={{ textDecoration: "line-through" }}>
+                                {formatINR(p.basePrice)}
+                              </span>
+                              <span
+                                style={{
+                                  color: "#1f6f43",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                {p.discountPercent}% OFF
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          formatINR(p.basePrice)
+                        )}
+                      </td>
                       <td>
                         {p.variants.map((v) => (
                           <div
@@ -2292,6 +2482,7 @@ export default function AdminPage() {
                 <a
                   key={tbl}
                   href={`/api/export/${tbl}`}
+                  onClick={() => toast.info(`Downloading ${tbl}.csv...`)}
                   className={styles.btnOutline}
                   download
                 >

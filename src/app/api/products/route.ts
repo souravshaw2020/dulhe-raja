@@ -27,6 +27,13 @@ const productSchema = z.object({
   category: z.enum(["SHERWANI", "KURTA", "PYJAMA", "INDO_WESTERN"]),
   fabricType: z.string().min(1, "Fabric type is required"),
   basePrice: z.number().positive("Base price must be greater than 0"),
+  discountPercent: z
+    .number()
+    .int("Discount percentage must be a whole number")
+    .min(0, "Discount percentage cannot be negative")
+    .max(99, "Discount percentage must be under 100")
+    .optional()
+    .nullable(),
   allowsCustomTailoring: z.boolean().default(true),
   variants: z.array(variantSchema).min(1, "At least one variant is required"),
   images: z.array(imageSchema).min(1, "At least one image is required"),
@@ -58,6 +65,10 @@ export async function POST(request: Request) {
     }
 
     const validatedData = result.data;
+    const discountPercent =
+      validatedData.discountPercent && validatedData.discountPercent > 0
+        ? validatedData.discountPercent
+        : null;
 
     // Insert into the database with nested writes
     const newProduct = await prisma.product.create({
@@ -67,6 +78,7 @@ export async function POST(request: Request) {
         category: validatedData.category,
         fabricType: validatedData.fabricType,
         basePrice: validatedData.basePrice,
+        discountPercent,
         allowsCustomTailoring: validatedData.allowsCustomTailoring,
         variants: {
           create: validatedData.variants,

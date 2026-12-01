@@ -54,6 +54,7 @@ export async function GET(
             "category",
             "fabricType",
             "basePrice",
+            "discountPercent",
             "allowsCustomTailoring",
             "createdAt",
             "updatedAt",

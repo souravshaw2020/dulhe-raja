@@ -2,8 +2,10 @@
 
 import { FormEvent, useState } from "react";
 import styles from "@/app/page.module.css";
+import { useToast } from "@/components/ToastProvider";
 
 export default function SubscriberForm() {
+  const { toast } = useToast();
   const [phone, setPhone] = useState("");
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
   const [smsOptIn, setSmsOptIn] = useState(true);
@@ -24,15 +26,20 @@ export default function SubscriberForm() {
 
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setFeedback(data.error || "Could not subscribe.");
+        const errMsg = data.error || "Could not subscribe.";
+        setFeedback(errMsg);
+        toast.error(errMsg);
       } else {
-        setFeedback(
-          "Subscribed! You will receive new category arrivals and festive offers.",
-        );
+        const okMsg =
+          "Subscribed! You will receive new category arrivals and festive offers.";
+        setFeedback(okMsg);
+        toast.success(okMsg);
         setPhone("");
       }
     } catch {
-      setFeedback("Network error. Please try again.");
+      const netMsg = "Network error. Please try again.";
+      setFeedback(netMsg);
+      toast.error(netMsg);
     } finally {
       setLoading(false);
     }

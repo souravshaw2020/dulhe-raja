@@ -36,6 +36,7 @@ model Product {
   category              Category
   fabricType            String
   basePrice             Decimal  @db.Decimal(10, 2)
+  discountPercent       Int?
   allowsCustomTailoring Boolean  @default(true)
 
   images     ProductImage[]
@@ -53,9 +54,9 @@ model Product {
 }
 
 model ProductVariant {
-  id        String  @id @default(cuid())
-  productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id              String   @id @default(cuid())
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   color           String
   size            String
@@ -107,11 +108,11 @@ model CustomTailoringProfile {
   turbanSize Decimal? @db.Decimal(4, 2) // Head circumference in inches (e.g. 22.5)
   footSize   String? // e.g. "UK 8", "UK 9", "EU 43"
 
-  fittingType String  @default("REGULAR") // SLIM, REGULAR, COMFORT
+  fittingType String @default("REGULAR") // SLIM, REGULAR, COMFORT
   notes       String?
 
   orderItems OrderItem[]
-  createdAt  DateTime    @default(now())
+  createdAt  DateTime @default(now())
 
   @@map("custom_tailoring_profiles")
 }

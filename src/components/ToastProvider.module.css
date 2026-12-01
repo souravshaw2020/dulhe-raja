@@ -1,0 +1,114 @@
+.viewport {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  background: #ffffff;
+  color: #261b19;
+  border: 1px solid #e7daca;
+  border-left: 4px solid var(--site-primary, #6f1729);
+  box-shadow: 0 10px 28px rgba(38, 27, 25, 0.14);
+  font-size: 13px;
+  line-height: 1.45;
+  animation: toastSlideIn 0.22s ease-out;
+}
+
+.success {
+  border-left-color: #1f6f43;
+}
+
+.error {
+  border-left-color: #b42318;
+}
+
+.warning {
+  border-left-color: #b57b16;
+}
+
+.info {
+  border-left-color: var(--site-primary, #6f1729);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.success .label {
+  color: #1f6f43;
+}
+
+.error .label {
+  color: #b42318;
+}
+
+.warning .label {
+  color: #9a6700;
+}
+
+.info .label {
+  color: var(--site-primary, #6f1729);
+}
+
+.message {
+  color: #261b19;
+}
+
+.closeBtn {
+  background: transparent;
+  border: none;
+  color: #7b665b;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.closeBtn:hover {
+  color: #261b19;
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 640px) {
+  .viewport {
+    right: 16px;
+    left: 16px;
+    bottom: 16px;
+    width: auto;
+  }
+}

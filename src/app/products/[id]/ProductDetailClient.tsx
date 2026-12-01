@@ -6,6 +6,7 @@ import Image from "next/image";
 import { formatINR } from "@/lib/session";
 // import { getCartSessionId } from "@/lib/session";
 import styles from "./page.module.css";
+import { useToast } from "@/components/ToastProvider";
 
 interface VariantData {
   id: string;
@@ -40,6 +41,7 @@ export default function ProductDetailClient({
 }: {
   product: ProductDetailData;
 }) {
+  const { toast } = useToast();
   const [activeImage, setActiveImage] = useState(
     product.images[0]?.s3Url || "/globe.svg",
   );
@@ -140,7 +142,9 @@ export default function ProductDetailClient({
 
       const data = (await res.json()) as { id?: string; error?: string };
       if (!res.ok || !data.id) {
-        setTailorStatus(data.error || "Invalid measurement values.");
+        const errMsg = data.error || "Invalid measurement values.";
+        setTailorStatus(errMsg);
+        toast.error(errMsg);
         return;
       }
 
@@ -149,11 +153,13 @@ export default function ProductDetailClient({
       map[product.id] = data.id;
       localStorage.setItem("dulhe_raja_tailoring_map", JSON.stringify(map));
 
-      setTailorStatus(
-        "Measurements saved and linked to this item for checkout.",
-      );
+      const okMsg = "Measurements saved and linked to this item for checkout.";
+      setTailorStatus(okMsg);
+      toast.success(okMsg);
     } catch {
-      setTailorStatus("Network error saving measurements.");
+      const netMsg = "Network error saving measurements.";
+      setTailorStatus(netMsg);
+      toast.error(netMsg);
     }
   };
 

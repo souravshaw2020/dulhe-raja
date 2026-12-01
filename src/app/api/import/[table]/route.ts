@@ -37,6 +37,7 @@ const productRowSchema = z.object({
   category: z.enum(["SHERWANI", "KURTA", "PYJAMA", "INDO_WESTERN"]),
   fabricType: z.string().min(1, "fabricType is required"),
   basePrice: z.coerce.number().positive("basePrice must be > 0"),
+  discountPercent: z.string().optional(),
   allowsCustomTailoring: z.string().optional(),
   color: z.string().optional(),
   size: z.string().optional(),
@@ -194,6 +195,23 @@ export async function POST(
           }
 
           const d = parsed.data;
+          const rawDiscount = toOptionalNumber(d.discountPercent);
+          if (
+            rawDiscount === "INVALID" ||
+            (rawDiscount !== null &&
+              (!Number.isInteger(rawDiscount) ||
+                rawDiscount < 0 ||
+                rawDiscount > 99))
+          ) {
+            errors.push({
+              row: rowNumber,
+              error: "discountPercent must be a whole number between 0 and 99",
+            });
+            continue;
+          }
+          const discountPercent =
+            rawDiscount && rawDiscount > 0 ? rawDiscount : null;
+
           const existing = d.id?.trim()
             ? await prisma.product.findUnique({ where: { id: d.id.trim() } })
             : null;
@@ -207,6 +225,7 @@ export async function POST(
                 category: d.category,
                 fabricType: d.fabricType,
                 basePrice: d.basePrice,
+                discountPercent,
                 allowsCustomTailoring: toBoolean(d.allowsCustomTailoring, true),
               },
             });
@@ -223,6 +242,7 @@ export async function POST(
                 category: d.category,
                 fabricType: d.fabricType,
                 basePrice: d.basePrice,
+                discountPercent,
                 allowsCustomTailoring: toBoolean(d.allowsCustomTailoring, true),
                 ...(hasVariant && d.sku && d.color && d.size
                   ? {
