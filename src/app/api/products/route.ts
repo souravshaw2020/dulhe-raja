@@ -118,6 +118,8 @@ export async function GET(request: Request) {
   const sizeParam = searchParams.get("size");
   const colorParam = searchParams.get("color");
   const inStockOnly = searchParams.get("inStock") === "true";
+  const discountedOnly = searchParams.get("discounted") === "true";
+  const minDiscountParam = searchParams.get("minDiscount");
 
   // Pagination setup
   const parsedPage = parseInt(searchParams.get("page") || "1", 10);
@@ -159,6 +161,16 @@ export async function GET(request: Request) {
     }
   }
 
+  // Apply Discount Filter
+  const parsedMinDiscount = minDiscountParam
+    ? parseInt(minDiscountParam, 10)
+    : Number.NaN;
+  if (!Number.isNaN(parsedMinDiscount) && parsedMinDiscount > 0) {
+    whereClause.discountPercent = { gte: parsedMinDiscount };
+  } else if (discountedOnly) {
+    whereClause.discountPercent = { gt: 0 };
+  }
+
   // Apply Relational Filters (Size, Color, Stock)
   if (sizeParam || colorParam || inStockOnly) {
     whereClause.variants = {
@@ -178,6 +190,8 @@ export async function GET(request: Request) {
   };
   if (sortParam === "price_asc") orderByClause = { basePrice: "asc" };
   else if (sortParam === "price_desc") orderByClause = { basePrice: "desc" };
+  else if (sortParam === "discount_desc")
+    orderByClause = { discountPercent: { sort: "desc", nulls: "last" } };
   else if (sortParam === "oldest") orderByClause = { createdAt: "asc" };
 
   try {

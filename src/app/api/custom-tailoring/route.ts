@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAdminSession } from "@/lib/auth";
 import { z } from "zod";
 
 const tailoringSchema = z.object({
@@ -20,6 +21,27 @@ const tailoringSchema = z.object({
   fittingType: z.enum(["SLIM", "REGULAR", "COMFORT"]).default("REGULAR"),
   notes: z.string().optional(),
 });
+
+// GET /api/custom-tailoring (Admin only)
+export async function GET() {
+  const session = await getAdminSession();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const profiles = await prisma.customTailoringProfile.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json(profiles);
+  } catch (error) {
+    console.error("Error fetching tailoring profiles:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch tailoring profiles" },
+      { status: 500 },
+    );
+  }
+}
 
 // POST /api/custom-tailoring
 export async function POST(request: Request) {

@@ -14,7 +14,8 @@ interface ProductItem {
   name: string;
   category: string;
   fabricType: string;
-  basePrice: string | number;
+  basePrice: number;
+  discountPercent?: number | null;
   images: { s3Url: string; altText: string | null }[];
   variants: { id: string; size: string; color: string; stock: number }[];
 }
@@ -25,9 +26,21 @@ interface FilterMeta {
   colors: string[];
 }
 
+const DISCOUNT_OPTIONS: { label: string; value: string }[] = [
+  { label: "All", value: "" },
+  { label: "On Sale", value: "any" },
+  { label: "10%+", value: "10" },
+  { label: "20%+", value: "20" },
+  { label: "30%+", value: "30" },
+  { label: "50%+", value: "50" },
+];
+
 export default function ProductsClient() {
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get("category") || "";
+  const initialDiscount =
+    searchParams.get("minDiscount") ||
+    (searchParams.get("discounted") === "true" ? "any" : "");
 
   const [category, setCategory] = useState(initialCategory);
   const [query, setQuery] = useState("");
@@ -35,6 +48,7 @@ export default function ProductsClient() {
   const [color, setColor] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
+  const [discountFilter, setDiscountFilter] = useState(initialDiscount);
   const [inStock, setInStock] = useState(false);
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
@@ -51,6 +65,10 @@ export default function ProductsClient() {
 
   useEffect(() => {
     setCategory(searchParams.get("category") || "");
+    const urlDisc =
+      searchParams.get("minDiscount") ||
+      (searchParams.get("discounted") === "true" ? "any" : "");
+    setDiscountFilter(urlDisc);
     setPage(1);
   }, [searchParams]);
 
@@ -74,6 +92,11 @@ export default function ProductsClient() {
       if (color) params.set("color", color);
       if (minPrice) params.set("minPrice", minPrice);
       if (maxPrice) params.set("maxPrice", maxPrice);
+      if (discountFilter === "any") {
+        params.set("discounted", "true");
+      } else if (discountFilter) {
+        params.set("minDiscount", discountFilter);
+      }
       if (inStock) params.set("inStock", "true");
       if (sort) params.set("sort", sort);
       params.set("page", String(page));
@@ -99,39 +122,18 @@ export default function ProductsClient() {
 
     loadProducts();
     return () => controller.abort();
-  }, [query, category, size, color, minPrice, maxPrice, inStock, sort, page]);
-
-  // const showToast = (msg: string) => {
-  //   setToastMsg(msg);
-  //   setTimeout(() => setToastMsg(null), 2600);
-  // };
-
-  // const handleAddToBag = async (product: ProductItem) => {
-  //   const sessionId = getCartSessionId();
-  //   const defaultVariant =
-  //     product.variants.find((v) => v.stock > 0) || product.variants[0];
-
-  //   try {
-  //     const res = await fetch("/api/cart", {
-  //       method: "POST",
-  //       headers: { "Content-Type": "application/json" },
-  //       body: JSON.stringify({
-  //         sessionId,
-  //         productId: product.id,
-  //         variantId: defaultVariant?.id,
-  //         quantity: 1,
-  //       }),
-  //     });
-  //     if (!res.ok) {
-  //       showToast("Could not add item to bag.");
-  //       return;
-  //     }
-  //     window.dispatchEvent(new Event("cart-updated"));
-  //     showToast(`${product.name} added to your bag.`);
-  //   } catch {
-  //     showToast("Network error.");
-  //   }
-  // };
+  }, [
+    query,
+    category,
+    size,
+    color,
+    minPrice,
+    maxPrice,
+    discountFilter,
+    inStock,
+    sort,
+    page,
+  ]);
 
   const resetFilters = () => {
     setCategory("");
@@ -140,6 +142,7 @@ export default function ProductsClient() {
     setColor("");
     setMinPrice("");
     setMaxPrice("");
+    setDiscountFilter("");
     setInStock(false);
     setSort("newest");
     setPage(1);
@@ -176,6 +179,7 @@ export default function ProductsClient() {
             className={styles.select}
           >
             <option value="newest">Newest First</option>
+            <option value="discount_desc">Biggest Discount</option>
             <option value="price_asc">Price: Low to High</option>
             <option value="price_desc">Price: High to Low</option>
             <option value="oldest">Oldest First</option>
@@ -209,6 +213,27 @@ export default function ProductsClient() {
                   }}
                 >
                   {cat.replace("_", " ")}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.filterGroup}>
+            <h3>Discount</h3>
+            <div className={styles.pillList}>
+              {DISCOUNT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value || "all"}
+                  type="button"
+                  className={`${styles.pill} ${
+                    discountFilter === opt.value ? styles.pillActive : ""
+                  }`}
+                  onClick={() => {
+                    setDiscountFilter(opt.value);
+                    setPage(1);
+                  }}
+                >
+                  {opt.label}
                 </button>
               ))}
             </div>
@@ -315,54 +340,70 @@ export default function ProductsClient() {
             </p>
           ) : (
             <div className={styles.grid}>
-              {products.map((product, index) => (
-                <article key={product.id} className={styles.card}>
-                  <div className={styles.imageWrap}>
-                    <span className={styles.tag}>
-                      {product.category.replace("_", " ")}
-                    </span>
+              {products.map((product, index) => {
+                const disc = product.discountPercent ?? 0;
+                const finalPrice =
+                  disc > 0
+                    ? Number(product.basePrice) * (1 - disc / 100)
+                    : Number(product.basePrice);
+
+                return (
+                  <article key={product.id} className={styles.card}>
+                    <div className={styles.imageWrap}>
+                      <span className={styles.tag}>
+                        {disc > 0
+                          ? `${disc}% OFF`
+                          : product.category.replace("_", " ")}
+                      </span>
+                      <Link
+                        href={`/products/${product.id}`}
+                        style={{
+                          position: "relative",
+                          display: "block",
+                          width: "100%",
+                          height: "100%",
+                        }}
+                      >
+                        <Image
+                          src={product.images[0]?.s3Url || "/globe.svg"}
+                          alt={product.images[0]?.altText || product.name}
+                          fill
+                          loading={index < 3 ? "eager" : "lazy"}
+                          sizes="(max-width: 900px) 50vw, 25vw"
+                          className={styles.img}
+                        />
+                      </Link>
+                    </div>
                     <Link
                       href={`/products/${product.id}`}
-                      style={{
-                        position: "relative",
-                        display: "block",
-                        width: "100%",
-                        height: "100%",
-                      }}
+                      className={styles.info}
                     >
-                      <Image
-                        src={product.images[0]?.s3Url || "/globe.svg"}
-                        alt={product.images[0]?.altText || product.name}
-                        fill
-                        loading={index < 3 ? "eager" : "lazy"}
-                        sizes="(max-width: 900px) 50vw, 25vw"
-                        className={styles.img}
-                      />
+                      <h3>{product.name}</h3>
+                      <div className={styles.meta}>
+                        <span className={styles.price}>
+                          {formatINR(finalPrice)}
+                          {disc > 0 && (
+                            <span
+                              style={{
+                                marginLeft: "6px",
+                                fontSize: "11px",
+                                color: "#7b665b",
+                                textDecoration: "line-through",
+                                fontWeight: 400,
+                              }}
+                            >
+                              {formatINR(product.basePrice)}
+                            </span>
+                          )}
+                        </span>
+                        <span className={styles.fabric}>
+                          {product.fabricType}
+                        </span>
+                      </div>
                     </Link>
-                    {/* <button
-                      type="button"
-                      className={styles.quickAdd}
-                      onClick={() => handleAddToBag(product)}
-                    >
-                      Add to bag
-                    </button> */}
-                  </div>
-                  <Link
-                    href={`/products/${product.id}`}
-                    className={styles.info}
-                  >
-                    <h3>{product.name}</h3>
-                    <div className={styles.meta}>
-                      <span className={styles.price}>
-                        {formatINR(product.basePrice)}
-                      </span>
-                      <span className={styles.fabric}>
-                        {product.fabricType}
-                      </span>
-                    </div>
-                  </Link>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
 
@@ -391,13 +432,6 @@ export default function ProductsClient() {
           )}
         </div>
       </div>
-
-      {/* <div
-        className={`${styles.toast} ${toastMsg ? styles.toastShow : ""}`}
-        role="status"
-      >
-        {toastMsg}
-      </div> */}
     </main>
   );
 }

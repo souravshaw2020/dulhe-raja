@@ -8,7 +8,7 @@ import Loader from "@/components/Loader";
 import { useToast, type ToastVariant } from "@/components/ToastProvider";
 
 // type AdminTab = "products" | "orders" | "broadcasts" | "csv";
-type AdminTab = "products" | "broadcasts" | "csv";
+type AdminTab = "products" | "tailoring" | "broadcasts" | "csv";
 
 interface VariantDraft {
   color: string;
@@ -100,6 +100,27 @@ interface CampaignRow {
   createdAt: string;
 }
 
+interface TailoringProfileRow {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string | null;
+  chest: string | number;
+  waist: string | number;
+  shoulderWidth: string | number;
+  armLength: string | number;
+  kurtaLength: string | number | null;
+  neck: string | number | null;
+  hip: string | number | null;
+  pyjamaLength: string | number | null;
+  inseam: string | number | null;
+  turbanSize: string | number | null;
+  footSize: string | null;
+  fittingType: string;
+  notes: string | null;
+  createdAt: string;
+}
+
 const EXPORT_TABLES = [
   "products",
   "variants",
@@ -174,6 +195,13 @@ export default function AdminPage() {
     "ALL",
   );
   const [subscriberCount, setSubscriberCount] = useState(0);
+  const [tailoringProfiles, setTailoringProfiles] = useState<
+    TailoringProfileRow[]
+  >([]);
+  const [tailoringSearch, setTailoringSearch] = useState("");
+  const [tailoringFitFilter, setTailoringFitFilter] = useState<
+    "ALL" | "SLIM" | "REGULAR" | "COMFORT"
+  >("ALL");
 
   // Create Product states
   const [newProd, setNewProd] = useState({
@@ -269,11 +297,12 @@ export default function AdminPage() {
       //   fetch("/api/subscribers"),
       // ]);
 
-      const [prodRes, campRes, subRes] = await Promise.all([
+      const [prodRes, campRes, subRes, tailorRes] = await Promise.all([
         fetch("/api/products?limit=50"),
         // fetch("/api/orders?limit=50"),
         fetch("/api/notifications/broadcast"),
         fetch("/api/subscribers"),
+        fetch("/api/custom-tailoring"),
       ]);
 
       if (prodRes.ok) {
@@ -290,6 +319,9 @@ export default function AdminPage() {
       if (subRes.ok) {
         const subs = (await subRes.json()) as unknown[];
         setSubscriberCount(subs.length);
+      }
+      if (tailorRes.ok) {
+        setTailoringProfiles((await tailorRes.json()) as TailoringProfileRow[]);
       }
     } catch {
       notifyStatus("Failed to refresh dashboard data.", "error");
@@ -858,6 +890,29 @@ export default function AdminPage() {
   //   }
   // };
 
+  const handleDeleteTailoring = async (id: string, customerName: string) => {
+    if (!confirm(`Delete custom tailoring profile for ${customerName}?`))
+      return;
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`/api/custom-tailoring/${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string };
+        notifyStatus(
+          data.error || "Failed to delete tailoring profile.",
+          "error",
+        );
+        return;
+      }
+      notifyStatus("Tailoring profile deleted.", "success");
+      await loadAdminData();
+    } catch {
+      notifyStatus("Network error deleting tailoring profile.", "error");
+    }
+  };
+
   const handleBroadcastVideoUpload = async (
     e: ChangeEvent<HTMLInputElement>,
   ) => {
@@ -1177,6 +1232,13 @@ export default function AdminPage() {
           onClick={() => setTab("products")}
         >
           Products ({products.length})
+        </button>
+        <button
+          type="button"
+          className={`${styles.tab} ${tab === "tailoring" ? styles.tabActive : ""}`}
+          onClick={() => setTab("tailoring")}
+        >
+          Tailoring ({tailoringProfiles.length})
         </button>
         {/* <button
           type="button"
@@ -2299,6 +2361,163 @@ export default function AdminPage() {
           </div>
         </section>
       )} */}
+
+      {tab === "tailoring" && (
+        <section className={styles.panel}>
+          <h2>Custom Tailoring Measurements</h2>
+          <p className={styles.hint} style={{ marginBottom: "14px" }}>
+            Measurements submitted by customers and viewers from product pages
+            (in inches).
+          </p>
+
+          <div className={styles.msgToolbar}>
+            <div className={styles.msgFilters}>
+              {(["ALL", "SLIM", "REGULAR", "COMFORT"] as const).map((fit) => (
+                <button
+                  key={fit}
+                  type="button"
+                  onClick={() => setTailoringFitFilter(fit)}
+                  className={`${styles.tab} ${
+                    tailoringFitFilter === fit ? styles.tabActive : ""
+                  }`}
+                >
+                  {fit === "ALL" ? `All (${tailoringProfiles.length})` : fit}
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              placeholder="Search name, phone, email, or notes..."
+              className={styles.input}
+              style={{ maxWidth: "280px" }}
+              value={tailoringSearch}
+              onChange={(e) => setTailoringSearch(e.target.value)}
+            />
+          </div>
+
+          {(() => {
+            const q = tailoringSearch.trim().toLowerCase();
+            const filtered = tailoringProfiles.filter((p) => {
+              const matchesFit =
+                tailoringFitFilter === "ALL" ||
+                p.fittingType === tailoringFitFilter;
+              const matchesSearch =
+                !q ||
+                p.customerName.toLowerCase().includes(q) ||
+                p.customerPhone.toLowerCase().includes(q) ||
+                (p.customerEmail || "").toLowerCase().includes(q) ||
+                (p.notes || "").toLowerCase().includes(q);
+              return matchesFit && matchesSearch;
+            });
+
+            if (filtered.length === 0) {
+              return (
+                <p className={styles.hint}>
+                  {tailoringProfiles.length === 0
+                    ? "No custom tailoring measurements submitted yet."
+                    : "No measurements match your current search or filter."}
+                </p>
+              );
+            }
+
+            return (
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Customer</th>
+                      <th>Upper Body (in)</th>
+                      <th>Lower Body (in)</th>
+                      <th>Turban &amp; Foot</th>
+                      <th>Fit &amp; Notes</th>
+                      <th>Submitted</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((p) => (
+                      <tr key={p.id}>
+                        <td>
+                          <strong>{p.customerName}</strong>
+                          <div className={styles.hint}>{p.customerPhone}</div>
+                          {p.customerEmail && (
+                            <div className={styles.hint}>{p.customerEmail}</div>
+                          )}
+                        </td>
+                        <td>
+                          <div>Chest: {p.chest}&quot;</div>
+                          <div>Waist: {p.waist}&quot;</div>
+                          <div>Shoulder: {p.shoulderWidth}&quot;</div>
+                          <div>Arm: {p.armLength}&quot;</div>
+                          {p.kurtaLength && (
+                            <div>Kurta: {p.kurtaLength}&quot;</div>
+                          )}
+                          {p.neck && <div>Neck: {p.neck}&quot;</div>}
+                        </td>
+                        <td>
+                          {!p.hip && !p.pyjamaLength && !p.inseam ? (
+                            <span className={styles.hint}>—</span>
+                          ) : (
+                            <>
+                              {p.hip && <div>Hip: {p.hip}&quot;</div>}
+                              {p.pyjamaLength && (
+                                <div>Pyjama: {p.pyjamaLength}&quot;</div>
+                              )}
+                              {p.inseam && <div>Inseam: {p.inseam}&quot;</div>}
+                            </>
+                          )}
+                        </td>
+                        <td>
+                          {!p.turbanSize && !p.footSize ? (
+                            <span className={styles.hint}>—</span>
+                          ) : (
+                            <>
+                              {p.turbanSize && (
+                                <div>Turban: {p.turbanSize}&quot;</div>
+                              )}
+                              {p.footSize && <div>Foot: {p.footSize}</div>}
+                            </>
+                          )}
+                        </td>
+                        <td style={{ maxWidth: "220px" }}>
+                          <span className={styles.badgeBoth}>
+                            {p.fittingType}
+                          </span>
+                          {p.notes && (
+                            <div
+                              className={styles.hint}
+                              style={{ marginTop: "6px" }}
+                            >
+                              {p.notes}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          {new Date(p.createdAt).toLocaleString("en-IN", {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={styles.btnDanger}
+                            onClick={() =>
+                              handleDeleteTailoring(p.id, p.customerName)
+                            }
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </section>
+      )}
 
       {tab === "broadcasts" && (
         <>

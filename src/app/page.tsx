@@ -24,6 +24,7 @@ async function LiveShopSection() {
     name: p.name,
     category: p.category,
     basePrice: Number(p.basePrice),
+    discountPercent: p.discountPercent ?? null,
     imageUrl: p.images[0]?.s3Url || "/globe.svg",
     altText: p.images[0]?.altText || p.name,
     defaultVariantId: p.variants[0]?.id,
@@ -282,7 +283,7 @@ export default function HomePage() {
       <Suspense
         fallback={
           <section className={`${styles.section} ${styles.productsSection}`}>
-            <Loader variant="section"/>
+            <Loader variant="section" />
             <p style={{ color: "#7b665b" }}>Loading collection...</p>
           </section>
         }

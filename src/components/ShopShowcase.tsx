@@ -12,6 +12,7 @@ export interface StorefrontProduct {
   name: string;
   category: string;
   basePrice: number;
+  discountPercent?: number | null;
   imageUrl: string;
   altText: string;
   defaultVariantId?: string;
@@ -31,47 +32,19 @@ export default function ShopShowcase({
   initialProducts: StorefrontProduct[];
 }) {
   const [activeCategory, setActiveCategory] = useState("ALL");
+  const [discountedOnly, setDiscountedOnly] = useState(false);
   const [search, setSearch] = useState("");
-  // const [toastMsg, setToastMsg] = useState<string | null>(null);
-
-  // const showToast = (msg: string) => {
-  //   setToastMsg(msg);
-  //   setTimeout(() => setToastMsg(null), 2800);
-  // };
-
-  // const handleAddToBag = async (product: StorefrontProduct) => {
-  //   const sessionId = getCartSessionId();
-  //   try {
-  //     const res = await fetch("/api/cart", {
-  //       method: "POST",
-  //       headers: { "Content-Type": "application/json" },
-  //       body: JSON.stringify({
-  //         sessionId,
-  //         productId: product.id,
-  //         variantId: product.defaultVariantId,
-  //         quantity: 1,
-  //       }),
-  //     });
-  //     if (!res.ok) {
-  //       showToast("Could not add item to bag.");
-  //       return;
-  //     }
-  //     window.dispatchEvent(new Event("cart-updated"));
-  //     showToast(`${product.name} added to your bag.`);
-  //   } catch {
-  //     showToast("Network error adding item.");
-  //   }
-  // };
 
   const filtered = initialProducts.filter((p) => {
     const matchesCat =
       activeCategory === "ALL" || p.category === activeCategory;
+    const matchesDiscount = !discountedOnly || (p.discountPercent ?? 0) > 0;
     const q = search.trim().toLowerCase();
     const matchesSearch =
       !q ||
       p.name.toLowerCase().includes(q) ||
       p.category.toLowerCase().includes(q);
-    return matchesCat && matchesSearch;
+    return matchesCat && matchesDiscount && matchesSearch;
   });
 
   return (
@@ -104,10 +77,20 @@ export default function ShopShowcase({
           </button>
         ))}
 
+        <button
+          type="button"
+          onClick={() => setDiscountedOnly((prev) => !prev)}
+          className={`${styles.filter} ${
+            discountedOnly ? styles.filterActive : ""
+          }`}
+        >
+          On Sale
+        </button>
+
         <input
           id="product-search"
           aria-label="Search products"
-          placeholder="Search styles…"
+          placeholder="Search styles..."
           className={styles.searchInput}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -116,69 +99,78 @@ export default function ShopShowcase({
 
       {filtered.length === 0 ? (
         <p style={{ padding: "24px 0", color: "#7b665b", fontSize: "13px" }}>
-          No styles match that search. Try another name or category.
+          No styles match that search. Try another name, category, or turn off
+          the On Sale filter.
         </p>
       ) : (
         <div className={styles.products}>
-          {filtered.map((product, index) => (
-            <article key={product.id} className={styles.product}>
-              <div className={styles.productImage}>
-                <span className={styles.tag}>
-                  {product.category.replace("_", " ")}
-                </span>
+          {filtered.map((product, index) => {
+            const disc = product.discountPercent ?? 0;
+            const finalPrice =
+              disc > 0
+                ? product.basePrice * (1 - disc / 100)
+                : product.basePrice;
+
+            return (
+              <article key={product.id} className={styles.product}>
+                <div className={styles.productImage}>
+                  <span className={styles.tag}>
+                    {disc > 0
+                      ? `${disc}% OFF`
+                      : product.category.replace("_", " ")}
+                  </span>
+                  <Link
+                    href={`/products/${product.id}`}
+                    style={{
+                      position: "relative",
+                      display: "block",
+                      width: "100%",
+                      height: "100%",
+                    }}
+                  >
+                    <Image
+                      src={product.imageUrl}
+                      alt={product.altText}
+                      fill
+                      loading={index < 2 ? "eager" : "lazy"}
+                      sizes="(max-width: 650px) 50vw, 25vw"
+                      className={styles.productImgEl}
+                    />
+                  </Link>
+                </div>
                 <Link
                   href={`/products/${product.id}`}
-                  style={{
-                    position: "relative",
-                    display: "block",
-                    width: "100%",
-                    height: "100%",
-                  }}
+                  className={styles.productInfo}
+                  style={{ display: "block" }}
                 >
-                  <Image
-                    src={product.imageUrl}
-                    alt={product.altText}
-                    fill
-                    loading={index < 2 ? "eager" : "lazy"}
-                    sizes="(max-width: 650px) 50vw, 25vw"
-                    className={styles.productImgEl}
-                  />
+                  <h3>{product.name}</h3>
+                  <div className={styles.productMeta}>
+                    <span className={styles.price}>
+                      {formatINR(finalPrice)}
+                      {disc > 0 && (
+                        <span
+                          style={{
+                            marginLeft: "6px",
+                            fontSize: "11px",
+                            color: "#7b665b",
+                            textDecoration: "line-through",
+                            fontWeight: 400,
+                          }}
+                        >
+                          {formatINR(product.basePrice)}
+                        </span>
+                      )}
+                    </span>
+                    <span className={styles.productType}>
+                      {product.category.replace("_", " ")}
+                    </span>
+                  </div>
                 </Link>
-                {/* { <button
-                  type="button"
-                  className={styles.quickAdd}
-                  onClick={() => handleAddToBag(product)}
-                >
-                  Add to bag
-                </button> } */}
-              </div>
-              <Link
-                href={`/products/${product.id}`}
-                className={styles.productInfo}
-                style={{ display: "block" }}
-              >
-                <h3>{product.name}</h3>
-                <div className={styles.productMeta}>
-                  <span className={styles.price}>
-                    {formatINR(product.basePrice)}
-                  </span>
-                  <span className={styles.productType}>
-                    {product.category.replace("_", " ")}
-                  </span>
-                </div>
-              </Link>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
-
-      {/* { <div
-        className={`${styles.toast} ${toastMsg ? styles.toastShow : ""}`}
-        role="status"
-        aria-live="polite"
-      >
-        {toastMsg}
-      </div> } */}
     </section>
   );
 }
