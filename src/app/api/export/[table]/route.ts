@@ -173,6 +173,7 @@ export async function GET(
             "title",
             "message",
             "imageUrl",
+            "videoUrl",
             "targetUrl",
             "channel",
             "sentCount",

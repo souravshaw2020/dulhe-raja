@@ -21,6 +21,7 @@ const broadcastSchema = z
     title: z.string().min(2).optional(),
     message: z.string().min(5).optional(),
     imageUrl: z.string().url().optional(),
+    videoUrl: z.string().url().optional(),
     targetUrl: z.string().url().optional(),
   })
   .superRefine((data, ctx) => {
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
   }
 }
 
-// GET /api/notifications/broadcast (Admin only - campaign history)
+// GET /api/notifications/broadcast (Admin only - campaign history + subscriber deliveries)
 export async function GET() {
   const session = await getAdminSession();
   if (!session) {
@@ -102,6 +103,11 @@ export async function GET() {
     const campaigns = await prisma.notificationCampaign.findMany({
       orderBy: { createdAt: "desc" },
       take: 50,
+      include: {
+        deliveries: {
+          orderBy: { createdAt: "desc" },
+        },
+      },
     });
     return NextResponse.json(campaigns);
   } catch (error: unknown) {

@@ -377,7 +377,8 @@
   word-break: break-word;
 }
 
-.previewImg {
+.previewImg,
+.previewVideo {
   width: 100%;
   max-height: 180px;
   object-fit: cover;
@@ -438,4 +439,50 @@
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
+}
+
+.badgeSent {
+  display: inline-block;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: #e6f4ea;
+  color: #137333;
+  border: 1px solid #b7dfc2;
+}
+
+.badgeFailed {
+  display: inline-block;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: #fef2f2;
+  color: #b42318;
+  border: 1px solid #fecaca;
+}
+
+.deliveryBox {
+  border-top: 1px solid #efe6da;
+  padding-top: 12px;
+  margin-top: 4px;
+}
+
+.deliveryTitle {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #4a3a31;
+  margin-bottom: 8px;
+}
+
+.errorNote {
+  font-size: 11px;
+  color: #b42318;
+  margin-top: 4px;
+  word-break: break-word;
 }

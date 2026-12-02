@@ -5,18 +5,36 @@ import { s3Client } from "@/lib/s3";
 import { getAdminSession } from "@/lib/auth";
 import { z } from "zod";
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_VIDEO_SIZE_BYTES = 16 * 1024 * 1024; // 16 MB (WhatsApp Cloud API video limit)
 
-const uploadSchema = z.object({
-  filename: z.string().min(1).max(180),
-  contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
-  fileSize: z
-    .number()
-    .int()
-    .positive()
-    .max(MAX_FILE_SIZE_BYTES, "Image must be 10 MB or smaller")
-    .optional(),
-});
+const uploadSchema = z
+  .object({
+    filename: z.string().min(1).max(180),
+    contentType: z.enum([
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/avif",
+      "video/mp4",
+      "video/3gpp",
+    ]),
+    fileSize: z.number().int().positive().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.fileSize) return;
+    const isVideo = data.contentType.startsWith("video/");
+    const limit = isVideo ? MAX_VIDEO_SIZE_BYTES : MAX_IMAGE_SIZE_BYTES;
+    if (data.fileSize > limit) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: isVideo
+          ? "Video must be 16 MB or smaller"
+          : "Image must be 10 MB or smaller",
+        path: ["fileSize"],
+      });
+    }
+  });
 
 export async function POST(request: Request) {
   const session = await getAdminSession();
@@ -51,7 +69,8 @@ export async function POST(request: Request) {
     const safeName = filename
       .replace(/[^a-zA-Z0-9._-]/g, "-")
       .replace(/-+/g, "-");
-    const uniqueFilename = `products/${Date.now()}-${safeName}`;
+    const folder = contentType.startsWith("video/") ? "broadcasts" : "products";
+    const uniqueFilename = `${folder}/${Date.now()}-${safeName}`;
 
     const command = new PutObjectCommand({
       Bucket: bucket,

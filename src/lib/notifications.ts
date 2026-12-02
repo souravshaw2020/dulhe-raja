@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import { CampaignType, Category, NotificationChannel } from "@prisma/client";
+import {
+  CampaignType,
+  Category,
+  DeliveryStatus,
+  NotificationChannel,
+} from "@prisma/client";
 
 export interface BroadcastParams {
   campaignType: CampaignType;
@@ -11,7 +16,13 @@ export interface BroadcastParams {
   title?: string;
   message?: string;
   imageUrl?: string;
+  videoUrl?: string;
   targetUrl?: string;
+}
+
+interface BulkSendResult {
+  ok: boolean;
+  error?: string;
 }
 
 export function normalizePhone(phone: string): string {
@@ -61,73 +72,102 @@ async function sendMsg91WhatsAppBulk(params: {
   details: string;
   url: string;
   imageUrl?: string;
-}): Promise<boolean> {
+  videoUrl?: string;
+}): Promise<BulkSendResult> {
   const authkey = process.env.MSG91_AUTH_KEY?.trim();
   const integratedNumber = process.env.MSG91_WHATSAPP_NUMBER?.trim().replace(
     /^\+/,
     "",
   );
-  const templateName = process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim();
+  const hasVideo = isReachableMediaUrl(params.videoUrl);
+  const templateName = hasVideo
+    ? process.env.MSG91_WHATSAPP_VIDEO_TEMPLATE_NAME?.trim() ||
+      process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim()
+    : process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim();
   const languageCode = process.env.MSG91_WHATSAPP_LANGUAGE?.trim() || "en";
   const fallbackImage = process.env.MSG91_WHATSAPP_DEFAULT_IMAGE_URL?.trim();
 
   if (!authkey || !integratedNumber || !templateName) {
-    console.error("Missing MSG91 WhatsApp config in environment variables");
-    return false;
+    const err = hasVideo
+      ? "Missing MSG91_WHATSAPP_VIDEO_TEMPLATE_NAME or MSG91 WhatsApp config in environment variables"
+      : "Missing MSG91 WhatsApp config in environment variables";
+    console.error(err);
+    return { ok: false, error: err };
   }
 
-  const headerImage = isReachableMediaUrl(params.imageUrl)
-    ? params.imageUrl
-    : isReachableMediaUrl(fallbackImage)
-      ? fallbackImage
-      : undefined;
+  if (hasVideo && !process.env.MSG91_WHATSAPP_VIDEO_TEMPLATE_NAME?.trim()) {
+    const err =
+      "Missing MSG91_WHATSAPP_VIDEO_TEMPLATE_NAME for WhatsApp video header template";
+    console.error(err);
+    return { ok: false, error: err };
+  }
+
+  const headerImage =
+    !hasVideo && isReachableMediaUrl(params.imageUrl)
+      ? params.imageUrl
+      : !hasVideo && isReachableMediaUrl(fallbackImage)
+        ? fallbackImage
+        : undefined;
 
   const components: Record<string, { type: string; value: string }> = {
-    ...(headerImage ? { header_1: { type: "image", value: headerImage } } : {}),
+    ...(hasVideo
+      ? { header_1: { type: "video", value: params.videoUrl! } }
+      : headerImage
+        ? { header_1: { type: "image", value: headerImage } }
+        : {}),
     body_1: { type: "text", value: sanitizeVar(params.title, 100) },
     body_2: { type: "text", value: sanitizeVar(params.details, 240) },
     body_3: { type: "text", value: params.url },
   };
 
-  const response = await fetch(
-    "https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
-    {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        authkey,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        integrated_number: integratedNumber,
-        content_type: "template",
-        payload: {
-          type: "template",
-          template: {
-            name: templateName,
-            language: {
-              code: languageCode,
-              policy: "deterministic",
-            },
-            to_and_components: [
-              {
-                to: params.recipients.map(toMsg91Number),
-                components,
-              },
-            ],
-          },
+  try {
+    const response = await fetch(
+      "https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
+      {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          authkey,
+          "content-type": "application/json",
         },
-      }),
-    },
-  );
+        body: JSON.stringify({
+          integrated_number: integratedNumber,
+          content_type: "template",
+          payload: {
+            type: "template",
+            template: {
+              name: templateName,
+              language: {
+                code: languageCode,
+                policy: "deterministic",
+              },
+              to_and_components: [
+                {
+                  to: params.recipients.map(toMsg91Number),
+                  components,
+                },
+              ],
+            },
+          },
+        }),
+      },
+    );
 
-  if (!response.ok) {
-    const errText = await response.text();
-    console.error("MSG91 WhatsApp bulk failed:", errText);
-    return false;
+    if (!response.ok) {
+      const errText = await response.text();
+      console.error("MSG91 WhatsApp bulk failed:", errText);
+      return {
+        ok: false,
+        error: errText.slice(0, 300) || `HTTP ${response.status}`,
+      };
+    }
+
+    return { ok: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Network error";
+    console.error("MSG91 WhatsApp network error:", msg);
+    return { ok: false, error: msg };
   }
-
-  return true;
 }
 
 async function sendMsg91SmsBulk(params: {
@@ -135,46 +175,56 @@ async function sendMsg91SmsBulk(params: {
   title: string;
   details: string;
   url: string;
-}): Promise<boolean> {
+}): Promise<BulkSendResult> {
   const authkey = process.env.MSG91_AUTH_KEY?.trim();
   const templateId = process.env.MSG91_SMS_TEMPLATE_ID?.trim();
 
   if (!authkey || !templateId) {
-    console.error("Missing MSG91 SMS config in environment variables");
-    return false;
+    const err = "Missing MSG91 SMS config in environment variables";
+    console.error(err);
+    return { ok: false, error: err };
   }
 
   const var1 = sanitizeVar(params.title, 60);
   const var2 = sanitizeVar(params.details, 140);
   const var3 = params.url;
 
-  const response = await fetch("https://control.msg91.com/api/v5/flow", {
-    method: "POST",
-    headers: {
-      accept: "application/json",
-      authkey,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      template_id: templateId,
-      short_url: "1",
-      realTimeResponse: "1",
-      recipients: params.recipients.map((phone) => ({
-        mobiles: toMsg91Number(phone),
-        VAR1: var1,
-        VAR2: var2,
-        VAR3: var3,
-      })),
-    }),
-  });
+  try {
+    const response = await fetch("https://control.msg91.com/api/v5/flow", {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        authkey,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        template_id: templateId,
+        short_url: "1",
+        realTimeResponse: "1",
+        recipients: params.recipients.map((phone) => ({
+          mobiles: toMsg91Number(phone),
+          VAR1: var1,
+          VAR2: var2,
+          VAR3: var3,
+        })),
+      }),
+    });
 
-  if (!response.ok) {
-    const errText = await response.text();
-    console.error("MSG91 SMS bulk failed:", errText);
-    return false;
+    if (!response.ok) {
+      const errText = await response.text();
+      console.error("MSG91 SMS bulk failed:", errText);
+      return {
+        ok: false,
+        error: errText.slice(0, 300) || `HTTP ${response.status}`,
+      };
+    }
+
+    return { ok: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Network error";
+    console.error("MSG91 SMS network error:", msg);
+    return { ok: false, error: msg };
   }
-
-  return true;
 }
 
 export async function broadcastToCustomers(params: BroadcastParams) {
@@ -192,6 +242,7 @@ export async function broadcastToCustomers(params: BroadcastParams) {
   let title = params.title ?? "";
   let message = params.message ?? "";
   let imageUrl = params.imageUrl;
+  const videoUrl = params.videoUrl;
   let targetUrl = params.targetUrl;
 
   if (campaignType === "NEW_CATEGORY_ARRIVALS") {
@@ -249,47 +300,81 @@ export async function broadcastToCustomers(params: BroadcastParams) {
   const details = appliedDiscount
     ? `Flat ${appliedDiscount}% OFF! ${message}`
     : message;
-  const resolvedUrl = targetUrl || appUrl;
+  const resolvedUrl = targetUrl || videoUrl || appUrl;
+  const renderedMessage = `${title}\n\n${details}\n\n${resolvedUrl}`;
 
   const subscribers = await prisma.customerSubscriber.findMany({
     where: { isActive: true },
   });
 
-  const whatsappPhones = subscribers
-    .filter((s) => s.whatsappOptIn)
-    .map((s) => s.phone);
-  const smsPhones = subscribers.filter((s) => s.smsOptIn).map((s) => s.phone);
+  const whatsappSubs = subscribers.filter((s) => s.whatsappOptIn);
+  const smsSubs = subscribers.filter((s) => s.smsOptIn);
 
   let sentCount = 0;
   let failedCount = 0;
   const CHUNK_SIZE = 100;
 
+  const deliveryRecords: {
+    subscriberId: string;
+    subscriberName: string | null;
+    subscriberPhone: string;
+    channel: NotificationChannel;
+    status: DeliveryStatus;
+    messageText: string;
+    errorReason: string | null;
+  }[] = [];
+
   if (channel === "WHATSAPP" || channel === "BOTH") {
-    for (let i = 0; i < whatsappPhones.length; i += CHUNK_SIZE) {
-      const chunk = whatsappPhones.slice(i, i + CHUNK_SIZE);
-      const ok = await sendMsg91WhatsAppBulk({
-        recipients: chunk,
+    for (let i = 0; i < whatsappSubs.length; i += CHUNK_SIZE) {
+      const chunk = whatsappSubs.slice(i, i + CHUNK_SIZE);
+      const res = await sendMsg91WhatsAppBulk({
+        recipients: chunk.map((s) => s.phone),
         title,
         details,
         url: resolvedUrl,
         imageUrl,
+        videoUrl,
       });
-      if (ok) sentCount += chunk.length;
+      if (res.ok) sentCount += chunk.length;
       else failedCount += chunk.length;
+
+      for (const sub of chunk) {
+        deliveryRecords.push({
+          subscriberId: sub.id,
+          subscriberName: sub.name,
+          subscriberPhone: sub.phone,
+          channel: "WHATSAPP",
+          status: res.ok ? "SENT" : "FAILED",
+          messageText: renderedMessage,
+          errorReason: res.ok ? null : res.error || "WhatsApp send failed",
+        });
+      }
     }
   }
 
   if (channel === "SMS" || channel === "BOTH") {
-    for (let i = 0; i < smsPhones.length; i += CHUNK_SIZE) {
-      const chunk = smsPhones.slice(i, i + CHUNK_SIZE);
-      const ok = await sendMsg91SmsBulk({
-        recipients: chunk,
+    for (let i = 0; i < smsSubs.length; i += CHUNK_SIZE) {
+      const chunk = smsSubs.slice(i, i + CHUNK_SIZE);
+      const res = await sendMsg91SmsBulk({
+        recipients: chunk.map((s) => s.phone),
         title,
         details,
         url: resolvedUrl,
       });
-      if (ok) sentCount += chunk.length;
+      if (res.ok) sentCount += chunk.length;
       else failedCount += chunk.length;
+
+      for (const sub of chunk) {
+        deliveryRecords.push({
+          subscriberId: sub.id,
+          subscriberName: sub.name,
+          subscriberPhone: sub.phone,
+          channel: "SMS",
+          status: res.ok ? "SENT" : "FAILED",
+          messageText: renderedMessage,
+          errorReason: res.ok ? null : res.error || "SMS send failed",
+        });
+      }
     }
   }
 
@@ -301,10 +386,23 @@ export async function broadcastToCustomers(params: BroadcastParams) {
       title,
       message,
       imageUrl,
+      videoUrl,
       targetUrl: resolvedUrl,
       channel,
       sentCount,
       failedCount,
+      ...(deliveryRecords.length > 0
+        ? {
+            deliveries: {
+              create: deliveryRecords,
+            },
+          }
+        : {}),
+    },
+    include: {
+      deliveries: {
+        orderBy: { createdAt: "desc" },
+      },
     },
   });
 }

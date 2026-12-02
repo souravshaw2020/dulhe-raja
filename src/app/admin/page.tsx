@@ -70,6 +70,19 @@ interface ProductRow {
 //   }[];
 // }
 
+interface DeliveryRow {
+  id: string;
+  campaignId: string;
+  subscriberId?: string | null;
+  subscriberName?: string | null;
+  subscriberPhone: string;
+  channel: "WHATSAPP" | "SMS" | "BOTH";
+  status: "SENT" | "FAILED";
+  messageText: string;
+  errorReason?: string | null;
+  createdAt: string;
+}
+
 interface CampaignRow {
   id: string;
   campaignType: string;
@@ -78,10 +91,12 @@ interface CampaignRow {
   title: string;
   message: string;
   imageUrl?: string | null;
+  videoUrl?: string | null;
   targetUrl?: string | null;
   channel: string;
   sentCount: number;
   failedCount: number;
+  deliveries?: DeliveryRow[];
   createdAt: string;
 }
 
@@ -150,6 +165,13 @@ export default function AdminPage() {
   const [msgSearch, setMsgSearch] = useState("");
   const [expandedCampaignId, setExpandedCampaignId] = useState<string | null>(
     null,
+  );
+  const [subMsgSearch, setSubMsgSearch] = useState("");
+  const [subMsgChannel, setSubMsgChannel] = useState<
+    "ALL" | "WHATSAPP" | "SMS"
+  >("ALL");
+  const [subMsgStatus, setSubMsgStatus] = useState<"ALL" | "SENT" | "FAILED">(
+    "ALL",
   );
   const [subscriberCount, setSubscriberCount] = useState(0);
 
@@ -224,8 +246,10 @@ export default function AdminPage() {
     title: "",
     message: "",
     imageUrl: "",
+    videoUrl: "",
     targetUrl: "",
   });
+  const [uploadingBroadcastVideo, setUploadingBroadcastVideo] = useState(false);
   const [broadcastErrors, setBroadcastErrors] = useState<
     Record<string, string>
   >({});
@@ -834,6 +858,66 @@ export default function AdminPage() {
   //   }
   // };
 
+  const handleBroadcastVideoUpload = async (
+    e: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const MAX_VIDEO_MB = 16;
+    if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
+      notifyStatus(
+        `Video (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds WhatsApp's ${MAX_VIDEO_MB} MB limit.`,
+        "warning",
+      );
+      e.target.value = "";
+      return;
+    }
+
+    setUploadingBroadcastVideo(true);
+    setStatusMsg(null);
+    try {
+      const signRes = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type || "video/mp4",
+          fileSize: file.size,
+        }),
+      });
+      const signData = (await signRes.json()) as {
+        signedUrl?: string;
+        fileUrl?: string;
+        error?: string;
+      };
+      if (!signRes.ok || !signData.signedUrl || !signData.fileUrl) {
+        notifyStatus(signData.error || "Failed to get S3 upload URL.", "error");
+        return;
+      }
+
+      const putRes = await fetch(signData.signedUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type || "video/mp4" },
+        body: file,
+      });
+      if (!putRes.ok) {
+        notifyStatus(
+          "S3 video upload failed. Check bucket CORS settings.",
+          "error",
+        );
+        return;
+      }
+
+      setBroadcast((prev) => ({ ...prev, videoUrl: signData.fileUrl! }));
+      notifyStatus("Promo video uploaded to S3.", "success");
+    } catch {
+      notifyStatus("Error uploading promo video.", "error");
+    } finally {
+      setUploadingBroadcastVideo(false);
+    }
+  };
+
   const handleSendBroadcast = async (e: FormEvent) => {
     e.preventDefault();
     setStatusMsg(null);
@@ -864,6 +948,12 @@ export default function AdminPage() {
         errs.imageUrl = "Must be a valid http:// or https:// URL.";
       }
       if (
+        broadcast.videoUrl.trim() &&
+        !broadcast.videoUrl.trim().startsWith("https://")
+      ) {
+        errs.videoUrl = "Promo video must be a public https:// MP4 URL.";
+      }
+      if (
         broadcast.targetUrl.trim() &&
         !broadcast.targetUrl.trim().startsWith("http")
       ) {
@@ -889,6 +979,8 @@ export default function AdminPage() {
       payload.message = broadcast.message.trim();
       if (broadcast.imageUrl.trim())
         payload.imageUrl = broadcast.imageUrl.trim();
+      if (broadcast.videoUrl.trim())
+        payload.videoUrl = broadcast.videoUrl.trim();
       if (broadcast.targetUrl.trim())
         payload.targetUrl = broadcast.targetUrl.trim();
       if (broadcast.campaignType === "DISCOUNT_SALE") {
@@ -2406,6 +2498,50 @@ export default function AdminPage() {
 
                   <div className={styles.field}>
                     <label className={styles.fieldLabel}>
+                      Promo Video URL — MP4 max 16 MB (Optional)
+                    </label>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "8px",
+                        alignItems: "center",
+                      }}
+                    >
+                      <input
+                        placeholder="https://... (overrides image on WhatsApp)"
+                        className={`${styles.input} ${broadcastErrors.videoUrl ? styles.inputError : ""}`}
+                        value={broadcast.videoUrl}
+                        onChange={(e) =>
+                          setBroadcast({
+                            ...broadcast,
+                            videoUrl: e.target.value,
+                          })
+                        }
+                      />
+                      <label
+                        className={styles.btnOutline}
+                        style={{ cursor: "pointer", whiteSpace: "nowrap" }}
+                      >
+                        {uploadingBroadcastVideo
+                          ? "Uploading..."
+                          : "Upload MP4"}
+                        <input
+                          type="file"
+                          accept="video/mp4,video/3gpp"
+                          style={{ display: "none" }}
+                          onChange={handleBroadcastVideoUpload}
+                        />
+                      </label>
+                    </div>
+                    {broadcastErrors.videoUrl && (
+                      <span className={styles.fieldError}>
+                        {broadcastErrors.videoUrl}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className={styles.field}>
+                    <label className={styles.fieldLabel}>
                       Target Shop URL (Optional)
                     </label>
                     <input
@@ -2465,7 +2601,12 @@ export default function AdminPage() {
                     : broadcast.message.trim() ||
                       "Your campaign message will appear here as you type...";
 
-                const previewLink = broadcast.targetUrl.trim();
+                const previewVideo =
+                  broadcast.campaignType !== "NEW_CATEGORY_ARRIVALS" &&
+                  broadcast.videoUrl.trim().startsWith("https://")
+                    ? broadcast.videoUrl.trim()
+                    : "";
+                const previewLink = broadcast.targetUrl.trim() || previewVideo;
                 const fullPreviewText = previewLink
                   ? `${previewTitle}\n\n${previewBody}\n\nShop now: ${previewLink}`
                   : `${previewTitle}\n\n${previewBody}`;
@@ -2486,13 +2627,22 @@ export default function AdminPage() {
                           <span className={styles.hint}>MSG91 Template</span>
                         </div>
                         <div className={styles.waBubble}>
-                          {broadcast.imageUrl.trim().startsWith("http") && (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={broadcast.imageUrl.trim()}
-                              alt="WhatsApp media preview"
-                              className={styles.previewImg}
+                          {previewVideo ? (
+                            <video
+                              src={previewVideo}
+                              controls
+                              playsInline
+                              className={styles.previewVideo}
                             />
+                          ) : (
+                            broadcast.imageUrl.trim().startsWith("http") && (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={broadcast.imageUrl.trim()}
+                                alt="WhatsApp media preview"
+                                className={styles.previewImg}
+                              />
+                            )
                           )}
                           <strong>{previewTitle}</strong>
                           {"\n"}
@@ -2714,13 +2864,22 @@ export default function AdminPage() {
                                   </span>
                                 </div>
                                 <div className={styles.waBubble}>
-                                  {c.imageUrl && (
-                                    /* eslint-disable-next-line @next/next/no-img-element */
-                                    <img
-                                      src={c.imageUrl}
-                                      alt={c.title}
-                                      className={styles.previewImg}
+                                  {c.videoUrl ? (
+                                    <video
+                                      src={c.videoUrl}
+                                      controls
+                                      playsInline
+                                      className={styles.previewVideo}
                                     />
+                                  ) : (
+                                    c.imageUrl && (
+                                      /* eslint-disable-next-line @next/next/no-img-element */
+                                      <img
+                                        src={c.imageUrl}
+                                        alt={c.title}
+                                        className={styles.previewImg}
+                                      />
+                                    )
                                   )}
                                   <strong>{c.title}</strong>
                                   {"\n"}
@@ -2765,9 +2924,242 @@ export default function AdminPage() {
                             )}
                           </div>
                         )}
+
+                        {isExpanded && (
+                          <div className={styles.deliveryBox}>
+                            <div className={styles.deliveryTitle}>
+                              Subscriber Delivery Log (
+                              {c.deliveries ? c.deliveries.length : 0})
+                            </div>
+                            {!c.deliveries || c.deliveries.length === 0 ? (
+                              <p className={styles.hint} style={{ margin: 0 }}>
+                                Per-subscriber delivery records are stored for
+                                broadcasts sent after this update.
+                              </p>
+                            ) : (
+                              <div className={styles.tableWrap}>
+                                <table className={styles.table}>
+                                  <thead>
+                                    <tr>
+                                      <th>Subscriber</th>
+                                      <th>Channel</th>
+                                      <th>Status</th>
+                                      <th>Details</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {c.deliveries.map((d) => (
+                                      <tr key={d.id}>
+                                        <td>
+                                          <strong>
+                                            {d.subscriberName || "Subscriber"}
+                                          </strong>
+                                          <div className={styles.hint}>
+                                            {d.subscriberPhone}
+                                          </div>
+                                        </td>
+                                        <td>
+                                          <span
+                                            className={
+                                              d.channel === "WHATSAPP"
+                                                ? styles.badgeWhatsapp
+                                                : styles.badgeSms
+                                            }
+                                          >
+                                            {d.channel}
+                                          </span>
+                                        </td>
+                                        <td>
+                                          <span
+                                            className={
+                                              d.status === "SENT"
+                                                ? styles.badgeSent
+                                                : styles.badgeFailed
+                                            }
+                                          >
+                                            {d.status}
+                                          </span>
+                                        </td>
+                                        <td>
+                                          {d.status === "SENT" ? (
+                                            <span className={styles.hint}>
+                                              Delivered via MSG91
+                                            </span>
+                                          ) : (
+                                            <div className={styles.errorNote}>
+                                              {d.errorReason || "Send failed"}
+                                            </div>
+                                          )}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </article>
                     );
                   })}
+                </div>
+              );
+            })()}
+          </section>
+
+          <section className={styles.panel}>
+            <h2>Messages Received by Subscribers</h2>
+            <p className={styles.hint} style={{ marginBottom: "14px" }}>
+              Filter by subscriber name or phone number to inspect every
+              WhatsApp and SMS message sent to each customer, along with
+              delivery status and any error reason.
+            </p>
+
+            <div className={styles.msgToolbar}>
+              <div className={styles.msgFilters}>
+                {(["ALL", "WHATSAPP", "SMS"] as const).map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setSubMsgChannel(ch)}
+                    className={`${styles.tab} ${
+                      subMsgChannel === ch ? styles.tabActive : ""
+                    }`}
+                  >
+                    {ch}
+                  </button>
+                ))}
+                {(["ALL", "SENT", "FAILED"] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setSubMsgStatus(st)}
+                    className={`${styles.tab} ${
+                      subMsgStatus === st ? styles.tabActive : ""
+                    }`}
+                  >
+                    {st === "ALL" ? "All Status" : st}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                placeholder="Search subscriber name, phone, or message..."
+                className={styles.input}
+                style={{ maxWidth: "280px" }}
+                value={subMsgSearch}
+                onChange={(e) => setSubMsgSearch(e.target.value)}
+              />
+            </div>
+
+            {(() => {
+              const allDeliveries = campaigns.flatMap((c) =>
+                (c.deliveries || []).map((d) => ({
+                  ...d,
+                  campaignTitle: c.title,
+                })),
+              );
+
+              const q = subMsgSearch.trim().toLowerCase();
+              const filteredDeliveries = allDeliveries.filter((d) => {
+                const matchCh =
+                  subMsgChannel === "ALL" || d.channel === subMsgChannel;
+                const matchSt =
+                  subMsgStatus === "ALL" || d.status === subMsgStatus;
+                const matchQ =
+                  !q ||
+                  (d.subscriberName || "").toLowerCase().includes(q) ||
+                  d.subscriberPhone.toLowerCase().includes(q) ||
+                  d.campaignTitle.toLowerCase().includes(q) ||
+                  d.messageText.toLowerCase().includes(q);
+                return matchCh && matchSt && matchQ;
+              });
+
+              if (filteredDeliveries.length === 0) {
+                return (
+                  <p className={styles.hint}>
+                    {allDeliveries.length === 0
+                      ? "No per-subscriber delivery logs yet. Send a new broadcast to see every message received by each subscriber here."
+                      : "No subscriber messages match your current filter."}
+                  </p>
+                );
+              }
+
+              return (
+                <div className={styles.tableWrap}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Subscriber</th>
+                        <th>Channel &amp; Status</th>
+                        <th>Message Received</th>
+                        <th>Time</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredDeliveries.map((d) => (
+                        <tr key={d.id}>
+                          <td>
+                            <strong>{d.subscriberName || "Subscriber"}</strong>
+                            <div className={styles.hint}>
+                              {d.subscriberPhone}
+                            </div>
+                          </td>
+                          <td>
+                            <div
+                              style={{
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "6px",
+                                alignItems: "flex-start",
+                              }}
+                            >
+                              <span
+                                className={
+                                  d.channel === "WHATSAPP"
+                                    ? styles.badgeWhatsapp
+                                    : styles.badgeSms
+                                }
+                              >
+                                {d.channel}
+                              </span>
+                              <span
+                                className={
+                                  d.status === "SENT"
+                                    ? styles.badgeSent
+                                    : styles.badgeFailed
+                                }
+                              >
+                                {d.status}
+                              </span>
+                            </div>
+                          </td>
+                          <td style={{ maxWidth: "420px" }}>
+                            <div
+                              className={
+                                d.channel === "WHATSAPP"
+                                  ? styles.waBubble
+                                  : styles.smsBubble
+                              }
+                            >
+                              {d.messageText}
+                            </div>
+                            {d.errorReason && (
+                              <div className={styles.errorNote}>
+                                Error: {d.errorReason}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            {new Date(d.createdAt).toLocaleString("en-IN", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               );
             })()}
