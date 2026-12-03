@@ -13,6 +13,7 @@ export interface BroadcastParams {
   daysBack?: number;
   discountPercent?: number;
   productIds?: string[];
+  subscriberIds?: string[];
   title?: string;
   message?: string;
   imageUrl?: string;
@@ -235,6 +236,7 @@ export async function broadcastToCustomers(params: BroadcastParams) {
     daysBack = 7,
     discountPercent,
     productIds,
+    subscriberIds,
   } = params;
 
   const appUrl =
@@ -304,7 +306,12 @@ export async function broadcastToCustomers(params: BroadcastParams) {
   const renderedMessage = `${title}\n\n${details}\n\n${resolvedUrl}`;
 
   const subscribers = await prisma.customerSubscriber.findMany({
-    where: { isActive: true },
+    where: {
+      isActive: true,
+      ...(subscriberIds && subscriberIds.length > 0
+        ? { id: { in: subscriberIds } }
+        : {}),
+    },
   });
 
   const whatsappSubs = subscribers.filter((s) => s.whatsappOptIn);

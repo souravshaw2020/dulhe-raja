@@ -2,11 +2,27 @@
 
 import Image from "next/image";
 import Link from "next/link";
-// import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { getWishlist, WISHLIST_EVENT } from "@/lib/wishlist";
 // import { getCartSessionId } from "@/lib/session";
 import styles from "./Navbar.module.css";
 
 export default function Navbar() {
+  const [wishlistCount, setWishlistCount] = useState(0);
+
+  useEffect(() => {
+    const syncWishlist = () => {
+      setWishlistCount(getWishlist().length);
+    };
+    syncWishlist();
+    window.addEventListener(WISHLIST_EVENT, syncWishlist);
+    window.addEventListener("storage", syncWishlist);
+    return () => {
+      window.removeEventListener(WISHLIST_EVENT, syncWishlist);
+      window.removeEventListener("storage", syncWishlist);
+    };
+  }, []);
+
   // const [cartCount, setCartCount] = useState(0);
 
   // useEffect(() => {
@@ -81,6 +97,23 @@ export default function Navbar() {
               <circle cx="10.8" cy="10.8" r="6.8" />
               <path d="m16 16 5 5" />
             </svg>
+          </Link>
+          <Link
+            href="/wishlist"
+            className={styles.iconBtn}
+            aria-label="View wishlist"
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill={wishlistCount > 0 ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth="1.7"
+            >
+              <path d="M12 21s-7-4.35-9.33-8.5C.8 9.2 2.4 5.5 6.2 5.5c2.1 0 3.5 1.1 4.3 2.4.8-1.3 2.2-2.4 4.3-2.4 3.8 0 5.4 3.7 3.53 7C19 16.65 12 21 12 21Z" />
+            </svg>
+            <span className={styles.cartCount}>{wishlistCount}</span>
           </Link>
           {/* <Link
             href="/cart"

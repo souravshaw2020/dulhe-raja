@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { formatINR } from "@/lib/session";
+import { getWishlist, toggleWishlist, WISHLIST_EVENT } from "@/lib/wishlist";
+import { useToast } from "@/components/ToastProvider";
 // import { getCartSessionId } from "@/lib/session";
 import styles from "@/app/page.module.css";
 
@@ -31,9 +33,34 @@ export default function ShopShowcase({
 }: {
   initialProducts: StorefrontProduct[];
 }) {
+  const { toast } = useToast();
   const [activeCategory, setActiveCategory] = useState("ALL");
   const [discountedOnly, setDiscountedOnly] = useState(false);
   const [search, setSearch] = useState("");
+  const [wishlistedIds, setWishlistedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const sync = () => {
+      setWishlistedIds(new Set(getWishlist().map((item) => item.id)));
+    };
+    sync();
+    window.addEventListener(WISHLIST_EVENT, sync);
+    return () => window.removeEventListener(WISHLIST_EVENT, sync);
+  }, []);
+
+  const handleToggleWishlist = (product: StorefrontProduct) => {
+    const { added, items } = toggleWishlist({
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      basePrice: product.basePrice,
+      discountPercent: product.discountPercent ?? null,
+      imageUrl: product.imageUrl,
+    });
+    setWishlistedIds(new Set(items.map((item) => item.id)));
+    if (added) toast.success(`Saved ${product.name} to your wishlist.`);
+    else toast.info(`Removed ${product.name} from your wishlist.`);
+  };
 
   const filtered = initialProducts.filter((p) => {
     const matchesCat =
@@ -110,6 +137,7 @@ export default function ShopShowcase({
               disc > 0
                 ? product.basePrice * (1 - disc / 100)
                 : product.basePrice;
+            const saved = wishlistedIds.has(product.id);
 
             return (
               <article key={product.id} className={styles.product}>
@@ -119,6 +147,40 @@ export default function ShopShowcase({
                       ? `${disc}% OFF`
                       : product.category.replace("_", " ")}
                   </span>
+                  <button
+                    type="button"
+                    aria-label={
+                      saved ? "Remove from wishlist" : "Add to wishlist"
+                    }
+                    onClick={() => handleToggleWishlist(product)}
+                    style={{
+                      position: "absolute",
+                      top: "10px",
+                      right: "10px",
+                      zIndex: 3,
+                      width: "32px",
+                      height: "32px",
+                      borderRadius: "999px",
+                      border: "1px solid #e7daca",
+                      background: "rgba(255,255,255,0.92)",
+                      color: saved ? "#6f1729" : "#5f4b40",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill={saved ? "currentColor" : "none"}
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                    >
+                      <path d="M12 21s-7-4.35-9.33-8.5C.8 9.2 2.4 5.5 6.2 5.5c2.1 0 3.5 1.1 4.3 2.4.8-1.3 2.2-2.4 4.3-2.4 3.8 0 5.4 3.7 3.53 7C19 16.65 12 21 12 21Z" />
+                    </svg>
+                  </button>
                   <Link
                     href={`/products/${product.id}`}
                     style={{

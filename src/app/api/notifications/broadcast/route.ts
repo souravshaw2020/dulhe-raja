@@ -18,6 +18,7 @@ const broadcastSchema = z
     daysBack: z.number().int().min(1).max(90).default(7),
     discountPercent: z.number().int().min(1).max(95).optional(),
     productIds: z.array(z.string().min(1)).optional(),
+    subscriberIds: z.array(z.string().min(1)).optional(),
     title: z.string().min(2).optional(),
     message: z.string().min(5).optional(),
     imageUrl: z.string().url().optional(),

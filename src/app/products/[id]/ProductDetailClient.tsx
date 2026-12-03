@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { formatINR } from "@/lib/session";
+import { isWishlisted, toggleWishlist, WISHLIST_EVENT } from "@/lib/wishlist";
 // import { getCartSessionId } from "@/lib/session";
 import styles from "./page.module.css";
 import { useToast } from "@/components/ToastProvider";
@@ -31,6 +32,7 @@ export interface ProductDetailData {
   category: string;
   fabricType: string;
   basePrice: number;
+  discountPercent?: number | null;
   allowsCustomTailoring: boolean;
   images: ImageData[];
   variants: VariantData[];
@@ -50,6 +52,7 @@ export default function ProductDetailClient({
   );
   const [quantity, setQuantity] = useState(1);
   // const [bagMsg, setBagMsg] = useState<string | null>(null);
+  const [savedInWishlist, setSavedInWishlist] = useState(false);
 
   const [showTailoring, setShowTailoring] = useState(false);
   const [tailorStatus, setTailorStatus] = useState<string | null>(null);
@@ -57,17 +60,24 @@ export default function ProductDetailClient({
     customerName: "",
     customerPhone: "",
     customerEmail: "",
-    // Upper
+    // UPPER (Royal Dulhe Raja slip: L, C, B, H | S, A, N, CB)
+    kurtaLength: "",
     chest: "",
-    waist: "",
+    belly: "",
+    upperHip: "",
     shoulderWidth: "",
     armLength: "",
-    kurtaLength: "",
     neck: "",
-    // Lower
-    hip: "",
+    crossBack: "",
+    // LOWER (Royal Dulhe Raja slip: L, W, AF, HF | H, TH, KN, B)
     pyjamaLength: "",
-    inseam: "",
+    waist: "",
+    af: "",
+    hf: "",
+    hip: "",
+    thigh: "",
+    knee: "",
+    bottom: "",
     // Turban & Foot
     turbanSize: "",
     footSize: "",
@@ -75,11 +85,19 @@ export default function ProductDetailClient({
     notes: "",
   });
 
+  useEffect(() => {
+    const sync = () => setSavedInWishlist(isWishlisted(product.id));
+    sync();
+    window.addEventListener(WISHLIST_EVENT, sync);
+    return () => window.removeEventListener(WISHLIST_EVENT, sync);
+  }, [product.id]);
+
   const selectedVariant = product.variants.find(
     (v) => v.id === selectedVariantId,
   );
-  const finalPrice =
-    product.basePrice + (selectedVariant?.priceAdjustment || 0);
+  const rawPrice = product.basePrice + (selectedVariant?.priceAdjustment || 0);
+  const disc = product.discountPercent ?? 0;
+  const finalPrice = disc > 0 ? rawPrice * (1 - disc / 100) : rawPrice;
   // const outOfStock = selectedVariant ? selectedVariant.stock <= 0 : false;
 
   // const handleAddToCart = async () => {
@@ -107,6 +125,28 @@ export default function ProductDetailClient({
   //   }
   // };
 
+  const handleToggleWishlist = () => {
+    const { added } = toggleWishlist({
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      fabricType: product.fabricType,
+      basePrice: product.basePrice,
+      discountPercent: product.discountPercent ?? null,
+      imageUrl: product.images[0]?.s3Url || "/globe.svg",
+    });
+    setSavedInWishlist(added);
+    if (added) toast.success(`Saved ${product.name} to your wishlist.`);
+    else toast.info(`Removed ${product.name} from your wishlist.`);
+  };
+
+  const toOptNum = (val: string): number | undefined => {
+    const t = val.trim();
+    if (!t) return undefined;
+    const n = Number(t);
+    return Number.isNaN(n) ? undefined : n;
+  };
+
   const handleSaveTailoring = async (e: FormEvent) => {
     e.preventDefault();
     setTailorStatus("Saving measurements...");
@@ -115,28 +155,33 @@ export default function ProductDetailClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerName: tailorForm.customerName,
-          customerPhone: tailorForm.customerPhone,
-          customerEmail: tailorForm.customerEmail || undefined,
+          productId: product.id,
+          customerName: tailorForm.customerName.trim(),
+          customerPhone: tailorForm.customerPhone.trim(),
+          customerEmail: tailorForm.customerEmail.trim() || undefined,
+          // UPPER
+          kurtaLength: toOptNum(tailorForm.kurtaLength),
           chest: Number(tailorForm.chest),
-          waist: Number(tailorForm.waist),
+          belly: toOptNum(tailorForm.belly),
+          upperHip: toOptNum(tailorForm.upperHip),
           shoulderWidth: Number(tailorForm.shoulderWidth),
           armLength: Number(tailorForm.armLength),
-          kurtaLength: tailorForm.kurtaLength
-            ? Number(tailorForm.kurtaLength)
-            : undefined,
-          neck: tailorForm.neck ? Number(tailorForm.neck) : undefined,
-          hip: tailorForm.hip ? Number(tailorForm.hip) : undefined,
-          pyjamaLength: tailorForm.pyjamaLength
-            ? Number(tailorForm.pyjamaLength)
-            : undefined,
-          inseam: tailorForm.inseam ? Number(tailorForm.inseam) : undefined,
-          turbanSize: tailorForm.turbanSize
-            ? Number(tailorForm.turbanSize)
-            : undefined,
+          neck: toOptNum(tailorForm.neck),
+          crossBack: toOptNum(tailorForm.crossBack),
+          // LOWER
+          pyjamaLength: toOptNum(tailorForm.pyjamaLength),
+          waist: Number(tailorForm.waist),
+          af: toOptNum(tailorForm.af),
+          hf: toOptNum(tailorForm.hf),
+          hip: toOptNum(tailorForm.hip),
+          thigh: toOptNum(tailorForm.thigh),
+          knee: toOptNum(tailorForm.knee),
+          bottom: toOptNum(tailorForm.bottom),
+          // Turban & Foot
+          turbanSize: toOptNum(tailorForm.turbanSize),
           footSize: tailorForm.footSize.trim() || undefined,
           fittingType: tailorForm.fittingType,
-          notes: tailorForm.notes || undefined,
+          notes: tailorForm.notes.trim() || undefined,
         }),
       });
 
@@ -153,7 +198,8 @@ export default function ProductDetailClient({
       map[product.id] = data.id;
       localStorage.setItem("dulhe_raja_tailoring_map", JSON.stringify(map));
 
-      const okMsg = "Measurements saved and linked to this item for checkout.";
+      const okMsg =
+        "Measurements saved and linked to this product for our tailors.";
       setTailorStatus(okMsg);
       toast.success(okMsg);
     } catch {
@@ -213,7 +259,34 @@ export default function ProductDetailClient({
           <h1 className={styles.title}>{product.name}</h1>
 
           <div className={styles.priceRow}>
-            <span className={styles.price}>{formatINR(finalPrice)}</span>
+            <span className={styles.price}>
+              {formatINR(finalPrice)}
+              {disc > 0 && (
+                <span
+                  style={{
+                    marginLeft: "8px",
+                    fontSize: "14px",
+                    color: "#7b665b",
+                    textDecoration: "line-through",
+                    fontWeight: 400,
+                  }}
+                >
+                  {formatINR(rawPrice)}
+                </span>
+              )}
+            </span>
+            {disc > 0 && (
+              <span
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  color: "#1f6f43",
+                  letterSpacing: "0.06em",
+                }}
+              >
+                {disc}% OFF
+              </span>
+            )}
             {selectedVariant && (
               <span className={styles.stock}>
                 {selectedVariant.stock > 0
@@ -259,6 +332,41 @@ export default function ProductDetailClient({
               className={styles.qtyInput}
               aria-label="Quantity"
             />
+            <button
+              type="button"
+              onClick={handleToggleWishlist}
+              style={{
+                flex: 1,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                padding: "11px 18px",
+                border: "1px solid var(--site-primary, #6f1729)",
+                background: savedInWishlist
+                  ? "var(--site-primary, #6f1729)"
+                  : "transparent",
+                color: savedInWishlist
+                  ? "#ffffff"
+                  : "var(--site-primary, #6f1729)",
+                fontSize: "11px",
+                textTransform: "uppercase",
+                letterSpacing: "0.12em",
+                cursor: "pointer",
+              }}
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill={savedInWishlist ? "currentColor" : "none"}
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="M12 21s-7-4.35-9.33-8.5C.8 9.2 2.4 5.5 6.2 5.5c2.1 0 3.5 1.1 4.3 2.4.8-1.3 2.2-2.4 4.3-2.4 3.8 0 5.4 3.7 3.53 7C19 16.65 12 21 12 21Z" />
+              </svg>
+              {savedInWishlist ? "Saved in Wishlist" : "Add to Wishlist"}
+            </button>
             {/* <button
               type="button"
               disabled={outOfStock}
@@ -285,7 +393,7 @@ export default function ProductDetailClient({
                 className={styles.tailoringToggle}
                 onClick={() => setShowTailoring((s) => !s)}
               >
-                <span>Bespoke Custom Tailoring (Inches)</span>
+                <span>Bespoke Custom Tailoring Slip (cm)</span>
                 <span>{showTailoring ? "Hide" : "Add Measurements +"}</span>
               </button>
 
@@ -296,7 +404,7 @@ export default function ProductDetailClient({
                 >
                   <input
                     required
-                    placeholder="Full Name"
+                    placeholder="Full Name *"
                     value={tailorForm.customerName}
                     onChange={(e) =>
                       setTailorForm({
@@ -307,7 +415,7 @@ export default function ProductDetailClient({
                   />
                   <input
                     required
-                    placeholder="Phone (10 digits)"
+                    placeholder="Phone (10 digits) *"
                     value={tailorForm.customerPhone}
                     onChange={(e) =>
                       setTailorForm({
@@ -329,44 +437,37 @@ export default function ProductDetailClient({
                     }
                   />
 
+                  {/* UPPER — matches Royal Dulhe Raja tailoring slip */}
                   <span
                     className={styles.fullSpan}
                     style={{
-                      fontSize: "0.75rem",
-                      fontWeight: 600,
-                      letterSpacing: "0.06em",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      letterSpacing: "0.1em",
                       textTransform: "uppercase",
-                      opacity: 0.75,
-                      marginTop: "0.25rem",
+                      color: "var(--site-primary, #6f1729)",
+                      marginTop: "0.35rem",
                     }}
                   >
-                    Upper Body Measurements (Inches)
+                    UPPER (cm)
                   </span>
                   <input
-                    required
                     type="number"
                     step="0.1"
-                    placeholder="Chest (in) *"
-                    value={tailorForm.chest}
+                    placeholder="L — Length (cm)"
+                    value={tailorForm.kurtaLength}
                     onChange={(e) =>
-                      setTailorForm({ ...tailorForm, chest: e.target.value })
+                      setTailorForm({
+                        ...tailorForm,
+                        kurtaLength: e.target.value,
+                      })
                     }
                   />
                   <input
                     required
                     type="number"
                     step="0.1"
-                    placeholder="Waist (in) *"
-                    value={tailorForm.waist}
-                    onChange={(e) =>
-                      setTailorForm({ ...tailorForm, waist: e.target.value })
-                    }
-                  />
-                  <input
-                    required
-                    type="number"
-                    step="0.1"
-                    placeholder="Shoulder Width (in) *"
+                    placeholder="S — Shoulder (cm) *"
                     value={tailorForm.shoulderWidth}
                     onChange={(e) =>
                       setTailorForm({
@@ -379,7 +480,17 @@ export default function ProductDetailClient({
                     required
                     type="number"
                     step="0.1"
-                    placeholder="Arm Length (in) *"
+                    placeholder="C — Chest (cm) *"
+                    value={tailorForm.chest}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, chest: e.target.value })
+                    }
+                  />
+                  <input
+                    required
+                    type="number"
+                    step="0.1"
+                    placeholder="A — Arm / Sleeve (cm) *"
                     value={tailorForm.armLength}
                     onChange={(e) =>
                       setTailorForm({
@@ -391,51 +502,64 @@ export default function ProductDetailClient({
                   <input
                     type="number"
                     step="0.1"
-                    placeholder="Kurta / Sherwani Length (optional)"
-                    value={tailorForm.kurtaLength}
+                    placeholder="B — Belly / Stomach (cm)"
+                    value={tailorForm.belly}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, belly: e.target.value })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="N — Neck (cm)"
+                    value={tailorForm.neck}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, neck: e.target.value })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="H — Upper Hip (cm)"
+                    value={tailorForm.upperHip}
                     onChange={(e) =>
                       setTailorForm({
                         ...tailorForm,
-                        kurtaLength: e.target.value,
+                        upperHip: e.target.value,
                       })
                     }
                   />
                   <input
                     type="number"
                     step="0.1"
-                    placeholder="Neck / Collar (optional)"
-                    value={tailorForm.neck}
+                    placeholder="CB — Cross Back (cm)"
+                    value={tailorForm.crossBack}
                     onChange={(e) =>
-                      setTailorForm({ ...tailorForm, neck: e.target.value })
+                      setTailorForm({
+                        ...tailorForm,
+                        crossBack: e.target.value,
+                      })
                     }
                   />
 
+                  {/* LOWER — matches Royal Dulhe Raja tailoring slip */}
                   <span
                     className={styles.fullSpan}
                     style={{
-                      fontSize: "0.75rem",
-                      fontWeight: 600,
-                      letterSpacing: "0.06em",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      letterSpacing: "0.1em",
                       textTransform: "uppercase",
-                      opacity: 0.75,
-                      marginTop: "0.25rem",
+                      color: "var(--site-primary, #6f1729)",
+                      marginTop: "0.35rem",
                     }}
                   >
-                    Lower Body Measurements (Inches)
+                    LOWER (cm)
                   </span>
                   <input
                     type="number"
                     step="0.1"
-                    placeholder="Hip (optional)"
-                    value={tailorForm.hip}
-                    onChange={(e) =>
-                      setTailorForm({ ...tailorForm, hip: e.target.value })
-                    }
-                  />
-                  <input
-                    type="number"
-                    step="0.1"
-                    placeholder="Pyjama / Trouser Length (optional)"
+                    placeholder="L — Lower Length (cm)"
                     value={tailorForm.pyjamaLength}
                     onChange={(e) =>
                       setTailorForm({
@@ -447,10 +571,65 @@ export default function ProductDetailClient({
                   <input
                     type="number"
                     step="0.1"
-                    placeholder="Inseam (optional)"
-                    value={tailorForm.inseam}
+                    placeholder="H — Hip (cm)"
+                    value={tailorForm.hip}
                     onChange={(e) =>
-                      setTailorForm({ ...tailorForm, inseam: e.target.value })
+                      setTailorForm({ ...tailorForm, hip: e.target.value })
+                    }
+                  />
+                  <input
+                    required
+                    type="number"
+                    step="0.1"
+                    placeholder="W — Waist (cm) *"
+                    value={tailorForm.waist}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, waist: e.target.value })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="TH — Thigh (cm)"
+                    value={tailorForm.thigh}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, thigh: e.target.value })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="AF — Across Front / Front Rise (cm)"
+                    value={tailorForm.af}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, af: e.target.value })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="KN — Knee (cm)"
+                    value={tailorForm.knee}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, knee: e.target.value })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="HF — Half Fly / Hip Fit (cm)"
+                    value={tailorForm.hf}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, hf: e.target.value })
+                    }
+                  />
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="B — Bottom / Mori (cm)"
+                    value={tailorForm.bottom}
+                    onChange={(e) =>
+                      setTailorForm({ ...tailorForm, bottom: e.target.value })
                     }
                   />
 
@@ -465,14 +644,14 @@ export default function ProductDetailClient({
                       marginTop: "0.25rem",
                     }}
                   >
-                    Turban &amp; Footwear
+                    Turban &amp; Footwear (Optional)
                   </span>
                   <input
                     type="number"
-                    step="0.25"
-                    min={18}
-                    max={28}
-                    placeholder="Turban / Safa Size (in, 18–28)"
+                    step="0.5"
+                    min={45}
+                    max={75}
+                    placeholder="Turban / Safa Size (cm, 45–75)"
                     value={tailorForm.turbanSize}
                     onChange={(e) =>
                       setTailorForm({
@@ -507,7 +686,7 @@ export default function ProductDetailClient({
                   </select>
                   <textarea
                     rows={2}
-                    placeholder="Tailoring notes (e.g. collar style, sleeve cuff)"
+                    placeholder="Tailoring notes (e.g. collar style, front-open jacket, sleeve cuff)"
                     className={styles.fullSpan}
                     value={tailorForm.notes}
                     onChange={(e) =>

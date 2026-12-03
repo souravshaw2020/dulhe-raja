@@ -39,10 +39,11 @@ model Product {
   discountPercent       Int?
   allowsCustomTailoring Boolean  @default(true)
 
-  images     ProductImage[]
-  variants   ProductVariant[]
-  orderItems OrderItem[]
-  cartItems  CartItem[]
+  images            ProductImage[]
+  variants          ProductVariant[]
+  orderItems        OrderItem[]
+  cartItems         CartItem[]
+  tailoringProfiles CustomTailoringProfile[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -86,26 +87,36 @@ model ProductImage {
 }
 
 model CustomTailoringProfile {
-  id            String  @id @default(cuid())
+  id            String   @id @default(cuid())
+  productId     String?
+  product       Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
   customerName  String
   customerPhone String
   customerEmail String?
 
-  // Upper Body Measurements in inches
-  chest         Decimal  @db.Decimal(5, 2)
-  waist         Decimal  @db.Decimal(5, 2)
-  shoulderWidth Decimal  @db.Decimal(5, 2)
-  armLength     Decimal  @db.Decimal(5, 2)
-  kurtaLength   Decimal? @db.Decimal(5, 2)
-  neck          Decimal? @db.Decimal(5, 2)
+  // UPPER slip measurements (cm): L, C, B, H | S, A, N, CB
+  kurtaLength   Decimal? @db.Decimal(5, 2) // L
+  chest         Decimal  @db.Decimal(5, 2) // C
+  belly         Decimal? @db.Decimal(5, 2) // B
+  upperHip      Decimal? @db.Decimal(5, 2) // H (Upper)
+  shoulderWidth Decimal  @db.Decimal(5, 2) // S
+  armLength     Decimal  @db.Decimal(5, 2) // A
+  neck          Decimal? @db.Decimal(5, 2) // N
+  crossBack     Decimal? @db.Decimal(5, 2) // CB
 
-  // Lower body measurements (inches)
-  hip          Decimal? @db.Decimal(5, 2)
-  pyjamaLength Decimal? @db.Decimal(5, 2)
+  // LOWER slip measurements (cm): L, W, AF, HF | H, TH, KN, B
+  pyjamaLength Decimal? @db.Decimal(5, 2) // L
+  waist        Decimal  @db.Decimal(5, 2) // W
+  af           Decimal? @db.Decimal(5, 2) // AF
+  hf           Decimal? @db.Decimal(5, 2) // HF
+  hip          Decimal? @db.Decimal(5, 2) // H (Lower)
+  thigh        Decimal? @db.Decimal(5, 2) // TH
+  knee         Decimal? @db.Decimal(5, 2) // KN
+  bottom       Decimal? @db.Decimal(5, 2) // B (Bottom / Mori)
   inseam       Decimal? @db.Decimal(5, 2)
 
   // Turban (Safa / Pagdi) & Footwear (Mojari / Jutti)
-  turbanSize Decimal? @db.Decimal(4, 2) // Head circumference in inches (e.g. 22.5)
+  turbanSize Decimal? @db.Decimal(4, 2) // Head circumference in cm (e.g. 57.5)
   footSize   String? // e.g. "UK 8", "UK 9", "EU 43"
 
   fittingType String @default("REGULAR") // SLIM, REGULAR, COMFORT
@@ -114,6 +125,7 @@ model CustomTailoringProfile {
   orderItems OrderItem[]
   createdAt  DateTime @default(now())
 
+  @@index([productId])
   @@map("custom_tailoring_profiles")
 }
 

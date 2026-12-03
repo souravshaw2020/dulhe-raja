@@ -8,6 +8,8 @@ import { formatINR } from "@/lib/session";
 // import { getCartSessionId } from "@/lib/session";
 import styles from "./page.module.css";
 import Loader from "@/components/Loader";
+import { getWishlist, toggleWishlist, WISHLIST_EVENT } from "@/lib/wishlist";
+import { useToast } from "@/components/ToastProvider";
 
 interface ProductItem {
   id: string;
@@ -36,6 +38,7 @@ const DISCOUNT_OPTIONS: { label: string; value: string }[] = [
 ];
 
 export default function ProductsClient() {
+  const { toast } = useToast();
   const searchParams = useSearchParams();
   const initialCategory = searchParams.get("category") || "";
   const initialDiscount =
@@ -61,6 +64,31 @@ export default function ProductsClient() {
     colors: [],
   });
   const [loading, setLoading] = useState(true);
+  const [wishlistedIds, setWishlistedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const sync = () => {
+      setWishlistedIds(new Set(getWishlist().map((item) => item.id)));
+    };
+    sync();
+    window.addEventListener(WISHLIST_EVENT, sync);
+    return () => window.removeEventListener(WISHLIST_EVENT, sync);
+  }, []);
+
+  const handleToggleWishlist = (product: ProductItem) => {
+    const { added, items } = toggleWishlist({
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      fabricType: product.fabricType,
+      basePrice: Number(product.basePrice),
+      discountPercent: product.discountPercent ?? null,
+      imageUrl: product.images[0]?.s3Url || "/globe.svg",
+    });
+    setWishlistedIds(new Set(items.map((item) => item.id)));
+    if (added) toast.success(`Saved ${product.name} to your wishlist.`);
+    else toast.info(`Removed ${product.name} from your wishlist.`);
+  };
   // const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -347,6 +375,7 @@ export default function ProductsClient() {
                     ? Number(product.basePrice) * (1 - disc / 100)
                     : Number(product.basePrice);
 
+                const saved = wishlistedIds.has(product.id);
                 return (
                   <article key={product.id} className={styles.card}>
                     <div className={styles.imageWrap}>
@@ -355,6 +384,40 @@ export default function ProductsClient() {
                           ? `${disc}% OFF`
                           : product.category.replace("_", " ")}
                       </span>
+                      <button
+                        type="button"
+                        aria-label={
+                          saved ? "Remove from wishlist" : "Add to wishlist"
+                        }
+                        onClick={() => handleToggleWishlist(product)}
+                        style={{
+                          position: "absolute",
+                          top: "10px",
+                          right: "10px",
+                          zIndex: 3,
+                          width: "32px",
+                          height: "32px",
+                          borderRadius: "999px",
+                          border: "1px solid #e7daca",
+                          background: "rgba(255,255,255,0.92)",
+                          color: saved ? "#6f1729" : "#5f4b40",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <svg
+                          width="15"
+                          height="15"
+                          viewBox="0 0 24 24"
+                          fill={saved ? "currentColor" : "none"}
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                        >
+                          <path d="M12 21s-7-4.35-9.33-8.5C.8 9.2 2.4 5.5 6.2 5.5c2.1 0 3.5 1.1 4.3 2.4.8-1.3 2.2-2.4 4.3-2.4 3.8 0 5.4 3.7 3.53 7C19 16.65 12 21 12 21Z" />
+                        </svg>
+                      </button>
                       <Link
                         href={`/products/${product.id}`}
                         style={{

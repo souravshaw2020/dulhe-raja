@@ -4,25 +4,37 @@ import { getAdminSession } from "@/lib/auth";
 import { z } from "zod";
 
 const tailoringSchema = z.object({
+  productId: z.string().min(1).optional(),
   customerName: z.string().min(2, "Name is required"),
   customerPhone: z.string().min(10, "Valid phone number required"),
   customerEmail: z.string().email().optional(),
-  chest: z.number().positive("Chest measurement required"),
-  waist: z.number().positive("Waist measurement required"),
-  shoulderWidth: z.number().positive("Shoulder measurement required"),
-  armLength: z.number().positive("Arm length required"),
+  // UPPER slip
   kurtaLength: z.number().positive().optional(),
+  chest: z.number().positive("Chest (C) measurement required"),
+  belly: z.number().positive().optional(),
+  upperHip: z.number().positive().optional(),
+  shoulderWidth: z.number().positive("Shoulder (S) measurement required"),
+  armLength: z.number().positive("Arm (A) measurement required"),
   neck: z.number().positive().optional(),
-  hip: z.number().positive().optional(),
+  crossBack: z.number().positive().optional(),
+  // LOWER slip
   pyjamaLength: z.number().positive().optional(),
+  waist: z.number().positive("Waist (W) measurement required"),
+  af: z.number().positive().optional(),
+  hf: z.number().positive().optional(),
+  hip: z.number().positive().optional(),
+  thigh: z.number().positive().optional(),
+  knee: z.number().positive().optional(),
+  bottom: z.number().positive().optional(),
   inseam: z.number().positive().optional(),
-  turbanSize: z.number().min(18).max(28).optional(),
+  // Turban & Foot
+  turbanSize: z.number().min(45).max(75).optional(),
   footSize: z.string().min(1).max(20).optional(),
   fittingType: z.enum(["SLIM", "REGULAR", "COMFORT"]).default("REGULAR"),
   notes: z.string().optional(),
 });
 
-// GET /api/custom-tailoring (Admin only)
+// GET /api/custom-tailoring (Admin only — includes linked product)
 export async function GET() {
   const session = await getAdminSession();
   if (!session) {
@@ -32,6 +44,15 @@ export async function GET() {
   try {
     const profiles = await prisma.customTailoringProfile.findMany({
       orderBy: { createdAt: "desc" },
+      include: {
+        product: {
+          select: {
+            id: true,
+            name: true,
+            category: true,
+          },
+        },
+      },
     });
     return NextResponse.json(profiles);
   } catch (error) {
@@ -58,6 +79,11 @@ export async function POST(request: Request) {
 
     const profile = await prisma.customTailoringProfile.create({
       data: result.data,
+      include: {
+        product: {
+          select: { id: true, name: true, category: true },
+        },
+      },
     });
 
     return NextResponse.json(profile, { status: 201 });

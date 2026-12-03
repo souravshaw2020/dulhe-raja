@@ -100,19 +100,42 @@ interface CampaignRow {
   createdAt: string;
 }
 
+interface SubscriberRow {
+  id: string;
+  name: string | null;
+  phone: string;
+  whatsappOptIn: boolean;
+  smsOptIn: boolean;
+  isActive: boolean;
+}
+
 interface TailoringProfileRow {
   id: string;
+  productId?: string | null;
+  product?: {
+    id: string;
+    name: string;
+    category: string;
+  } | null;
   customerName: string;
   customerPhone: string;
   customerEmail: string | null;
+  kurtaLength: string | number | null;
   chest: string | number;
-  waist: string | number;
+  belly?: string | number | null;
+  upperHip?: string | number | null;
   shoulderWidth: string | number;
   armLength: string | number;
-  kurtaLength: string | number | null;
   neck: string | number | null;
-  hip: string | number | null;
+  crossBack?: string | number | null;
   pyjamaLength: string | number | null;
+  waist: string | number;
+  af?: string | number | null;
+  hf?: string | number | null;
+  hip: string | number | null;
+  thigh?: string | number | null;
+  knee?: string | number | null;
+  bottom?: string | number | null;
   inseam: string | number | null;
   turbanSize: string | number | null;
   footSize: string | null;
@@ -194,7 +217,13 @@ export default function AdminPage() {
   const [subMsgStatus, setSubMsgStatus] = useState<"ALL" | "SENT" | "FAILED">(
     "ALL",
   );
-  const [subscriberCount, setSubscriberCount] = useState(0);
+  const [subscribers, setSubscribers] = useState<SubscriberRow[]>([]);
+  const subscriberCount = subscribers.filter((s) => s.isActive).length;
+  const [recipientMode, setRecipientMode] = useState<"ALL" | "SELECTED">("ALL");
+  const [selectedSubscriberIds, setSelectedSubscriberIds] = useState<string[]>(
+    [],
+  );
+  const [contactSearch, setContactSearch] = useState("");
   const [tailoringProfiles, setTailoringProfiles] = useState<
     TailoringProfileRow[]
   >([]);
@@ -317,8 +346,7 @@ export default function AdminPage() {
         setCampaigns((await campRes.json()) as CampaignRow[]);
       }
       if (subRes.ok) {
-        const subs = (await subRes.json()) as unknown[];
-        setSubscriberCount(subs.length);
+        setSubscribers((await subRes.json()) as SubscriberRow[]);
       }
       if (tailorRes.ok) {
         setTailoringProfiles((await tailorRes.json()) as TailoringProfileRow[]);
@@ -1016,6 +1044,10 @@ export default function AdminPage() {
       }
     }
 
+    if (recipientMode === "SELECTED" && selectedSubscriberIds.length === 0) {
+      errs.recipients = "Please select at least one subscriber contact.";
+    }
+
     setBroadcastErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
@@ -1024,6 +1056,9 @@ export default function AdminPage() {
     const payload: Record<string, unknown> = {
       campaignType: broadcast.campaignType,
       channel: broadcast.channel,
+      ...(recipientMode === "SELECTED"
+        ? { subscriberIds: selectedSubscriberIds }
+        : {}),
     };
 
     if (broadcast.campaignType === "NEW_CATEGORY_ARRIVALS") {
@@ -2367,7 +2402,7 @@ export default function AdminPage() {
           <h2>Custom Tailoring Measurements</h2>
           <p className={styles.hint} style={{ marginBottom: "14px" }}>
             Measurements submitted by customers and viewers from product pages
-            (in inches).
+            (in cm).
           </p>
 
           <div className={styles.msgToolbar}>
@@ -2406,6 +2441,7 @@ export default function AdminPage() {
                 p.customerName.toLowerCase().includes(q) ||
                 p.customerPhone.toLowerCase().includes(q) ||
                 (p.customerEmail || "").toLowerCase().includes(q) ||
+                (p.product?.name || "").toLowerCase().includes(q) ||
                 (p.notes || "").toLowerCase().includes(q);
               return matchesFit && matchesSearch;
             });
@@ -2426,8 +2462,9 @@ export default function AdminPage() {
                   <thead>
                     <tr>
                       <th>Customer</th>
-                      <th>Upper Body (in)</th>
-                      <th>Lower Body (in)</th>
+                      <th>Product</th>
+                      <th>UPPER (cm)</th>
+                      <th>LOWER (cm)</th>
                       <th>Turban &amp; Foot</th>
                       <th>Fit &amp; Notes</th>
                       <th>Submitted</th>
@@ -2445,27 +2482,63 @@ export default function AdminPage() {
                           )}
                         </td>
                         <td>
-                          <div>Chest: {p.chest}&quot;</div>
-                          <div>Waist: {p.waist}&quot;</div>
-                          <div>Shoulder: {p.shoulderWidth}&quot;</div>
-                          <div>Arm: {p.armLength}&quot;</div>
-                          {p.kurtaLength && (
-                            <div>Kurta: {p.kurtaLength}&quot;</div>
+                          {p.product ? (
+                            <>
+                              <Link
+                                href={`/products/${p.product.id}`}
+                                target="_blank"
+                                style={{
+                                  fontWeight: 600,
+                                  color: "var(--site-primary)",
+                                  textDecoration: "underline",
+                                }}
+                              >
+                                {p.product.name}
+                              </Link>
+                              <div className={styles.hint}>
+                                {p.product.category.replace("_", " ")}
+                              </div>
+                            </>
+                          ) : (
+                            <span className={styles.hint}>
+                              General / Unlinked
+                            </span>
                           )}
-                          {p.neck && <div>Neck: {p.neck}&quot;</div>}
                         </td>
                         <td>
-                          {!p.hip && !p.pyjamaLength && !p.inseam ? (
-                            <span className={styles.hint}>—</span>
-                          ) : (
-                            <>
-                              {p.hip && <div>Hip: {p.hip}&quot;</div>}
-                              {p.pyjamaLength && (
-                                <div>Pyjama: {p.pyjamaLength}&quot;</div>
-                              )}
-                              {p.inseam && <div>Inseam: {p.inseam}&quot;</div>}
-                            </>
+                          {p.kurtaLength && (
+                            <div>L (Length): {p.kurtaLength} cm</div>
                           )}
+                          <div>C (Chest): {p.chest} cm</div>
+                          {p.belly && <div>B (Belly): {p.belly} cm</div>}
+                          {p.upperHip && (
+                            <div>H (Upper Hip): {p.upperHip} cm</div>
+                          )}
+                          <div>S (Shoulder): {p.shoulderWidth} cm</div>
+                          <div>A (Arm / Sleeve): {p.armLength} cm</div>
+                          {p.neck && <div>N (Neck): {p.neck} cm</div>}
+                          {p.crossBack && (
+                            <div>CB (Cross Back): {p.crossBack} cm</div>
+                          )}
+                        </td>
+                        <td>
+                          {p.pyjamaLength && (
+                            <div>L (Lower Length): {p.pyjamaLength} cm</div>
+                          )}
+                          <div>W (Waist): {p.waist} cm</div>
+                          {p.af && (
+                            <div>AF (Across Front / Front Rise): {p.af} cm</div>
+                          )}
+                          {p.hf && (
+                            <div>HF (Half Fly / Hip Fit): {p.hf} cm</div>
+                          )}
+                          {p.hip && <div>H (Hip): {p.hip} cm</div>}
+                          {p.thigh && <div>TH (Thigh): {p.thigh} cm</div>}
+                          {p.knee && <div>KN (Knee): {p.knee} cm</div>}
+                          {p.bottom && (
+                            <div>B (Bottom / Mori): {p.bottom} cm</div>
+                          )}
+                          {p.inseam && <div>Inseam: {p.inseam} cm</div>}
                         </td>
                         <td>
                           {!p.turbanSize && !p.footSize ? (
@@ -2473,9 +2546,13 @@ export default function AdminPage() {
                           ) : (
                             <>
                               {p.turbanSize && (
-                                <div>Turban: {p.turbanSize}&quot;</div>
+                                <div>
+                                  Turban (Safa / Pagdi): {p.turbanSize} cm
+                                </div>
                               )}
-                              {p.footSize && <div>Foot: {p.footSize}</div>}
+                              {p.footSize && (
+                                <div>Foot (Mojari / Jutti): {p.footSize}</div>
+                              )}
                             </>
                           )}
                         </td>
@@ -2804,6 +2881,167 @@ export default function AdminPage() {
                 </>
               )}
 
+              {/* Target Subscriber Contact Selector */}
+              <div className={styles.contactPicker}>
+                <div
+                  className={styles.sectionHeader}
+                  style={{ marginBottom: 0 }}
+                >
+                  <div>
+                    <strong style={{ fontSize: "13px" }}>
+                      Recipients<span className={styles.req}>*</span>
+                    </strong>
+                    <span className={styles.hint} style={{ display: "block" }}>
+                      Send to all active subscribers or select particular
+                      contacts.
+                    </span>
+                  </div>
+                  <div className={styles.msgFilters}>
+                    <button
+                      type="button"
+                      className={`${styles.tab} ${
+                        recipientMode === "ALL" ? styles.tabActive : ""
+                      }`}
+                      onClick={() => setRecipientMode("ALL")}
+                    >
+                      All Active ({subscriberCount})
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.tab} ${
+                        recipientMode === "SELECTED" ? styles.tabActive : ""
+                      }`}
+                      onClick={() => setRecipientMode("SELECTED")}
+                    >
+                      Select Contacts ({selectedSubscriberIds.length})
+                    </button>
+                  </div>
+                </div>
+
+                {recipientMode === "SELECTED" &&
+                  (() => {
+                    const activeSubs = subscribers.filter((s) => s.isActive);
+                    const q = contactSearch.trim().toLowerCase();
+                    const visibleSubs = activeSubs.filter(
+                      (s) =>
+                        !q ||
+                        (s.name || "").toLowerCase().includes(q) ||
+                        s.phone.toLowerCase().includes(q),
+                    );
+
+                    const toggleId = (id: string) => {
+                      setSelectedSubscriberIds((prev) =>
+                        prev.includes(id)
+                          ? prev.filter((x) => x !== id)
+                          : [...prev, id],
+                      );
+                    };
+
+                    return (
+                      <>
+                        <div
+                          className={styles.msgToolbar}
+                          style={{ marginBottom: 0 }}
+                        >
+                          <input
+                            type="search"
+                            placeholder="Search contact name or phone..."
+                            className={styles.input}
+                            style={{ maxWidth: "260px" }}
+                            value={contactSearch}
+                            onChange={(e) => setContactSearch(e.target.value)}
+                          />
+                          <div className={styles.msgActions}>
+                            <button
+                              type="button"
+                              className={styles.btnOutline}
+                              onClick={() =>
+                                setSelectedSubscriberIds(
+                                  visibleSubs.map((s) => s.id),
+                                )
+                              }
+                            >
+                              Select Visible ({visibleSubs.length})
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.btnOutline}
+                              onClick={() => setSelectedSubscriberIds([])}
+                            >
+                              Clear
+                            </button>
+                          </div>
+                        </div>
+
+                        {visibleSubs.length === 0 ? (
+                          <p className={styles.hint} style={{ margin: 0 }}>
+                            No matching active subscribers found.
+                          </p>
+                        ) : (
+                          <div className={styles.contactList}>
+                            {visibleSubs.map((sub) => {
+                              const checked = selectedSubscriberIds.includes(
+                                sub.id,
+                              );
+                              return (
+                                <label
+                                  key={sub.id}
+                                  className={styles.contactItem}
+                                >
+                                  <span
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "10px",
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleId(sub.id)}
+                                    />
+                                    <span>
+                                      <strong>
+                                        {sub.name || "Unnamed Subscriber"}
+                                      </strong>{" "}
+                                      <span className={styles.hint}>
+                                        {sub.phone}
+                                      </span>
+                                    </span>
+                                  </span>
+                                  <span
+                                    style={{
+                                      display: "flex",
+                                      gap: "6px",
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    {sub.whatsappOptIn && (
+                                      <span className={styles.badgeWhatsapp}>
+                                        WA
+                                      </span>
+                                    )}
+                                    {sub.smsOptIn && (
+                                      <span className={styles.badgeSms}>
+                                        SMS
+                                      </span>
+                                    )}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {broadcastErrors.recipients && (
+                          <span className={styles.fieldError}>
+                            {broadcastErrors.recipients}
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
+              </div>
+
               {/* Live WhatsApp & SMS Message Preview */}
               {(() => {
                 const previewTitle =
@@ -2898,7 +3136,9 @@ export default function AdminPage() {
               })()}
 
               <button type="submit" className={`${styles.btn} ${styles.full}`}>
-                Send Broadcast to Active Subscribers
+                {recipientMode === "SELECTED"
+                  ? `Send Message to ${selectedSubscriberIds.length} Selected Contact${selectedSubscriberIds.length === 1 ? "" : "s"}`
+                  : `Send Broadcast to All Active Subscribers (${subscriberCount})`}
               </button>
             </form>
           </section>

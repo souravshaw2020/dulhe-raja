@@ -486,3 +486,41 @@
   margin-top: 4px;
   word-break: break-word;
 }
+
+.contactPicker {
+  grid-column: 1 / -1;
+  border: 1px solid #e7daca;
+  background: #fcfaf7;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.contactList {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid #efe6da;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.contactItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid #f4eadf;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.contactItem:last-child {
+  border-bottom: none;
+}
+
+.contactItem:hover {
+  background: #fbf6ee;
+}
