@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
-const s3Bucket = process.env.AWS_S3_BUCKET_NAME || "dulhe-raja-bucket";
-const s3Region = process.env.AWS_REGION || "us-east-1";
+const s3Bucket = process.env.AWS_S3_BUCKET_NAME || "royal-dulhe-raja-bucket";
+const s3Region = process.env.AWS_REGION || "ap-south-1";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

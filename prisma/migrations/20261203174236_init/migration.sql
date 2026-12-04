@@ -13,6 +13,9 @@ CREATE TYPE "NotificationChannel" AS ENUM ('WHATSAPP', 'SMS', 'BOTH');
 -- CreateEnum
 CREATE TYPE "CampaignType" AS ENUM ('NEW_CATEGORY_ARRIVALS', 'COLLECTION', 'DISCOUNT_SALE');
 
+-- CreateEnum
+CREATE TYPE "DeliveryStatus" AS ENUM ('SENT', 'FAILED');
+
 -- CreateTable
 CREATE TABLE "products" (
     "id" TEXT NOT NULL,
@@ -56,17 +59,26 @@ CREATE TABLE "product_images" (
 -- CreateTable
 CREATE TABLE "custom_tailoring_profiles" (
     "id" TEXT NOT NULL,
+    "productId" TEXT,
     "customerName" TEXT NOT NULL,
     "customerPhone" TEXT NOT NULL,
     "customerEmail" TEXT,
+    "kurtaLength" DECIMAL(5,2),
     "chest" DECIMAL(5,2) NOT NULL,
-    "waist" DECIMAL(5,2) NOT NULL,
+    "belly" DECIMAL(5,2),
+    "upperHip" DECIMAL(5,2),
     "shoulderWidth" DECIMAL(5,2) NOT NULL,
     "armLength" DECIMAL(5,2) NOT NULL,
-    "kurtaLength" DECIMAL(5,2),
     "neck" DECIMAL(5,2),
-    "hip" DECIMAL(5,2),
+    "crossBack" DECIMAL(5,2),
     "pyjamaLength" DECIMAL(5,2),
+    "waist" DECIMAL(5,2) NOT NULL,
+    "af" DECIMAL(5,2),
+    "hf" DECIMAL(5,2),
+    "hip" DECIMAL(5,2),
+    "thigh" DECIMAL(5,2),
+    "knee" DECIMAL(5,2),
+    "bottom" DECIMAL(5,2),
     "inseam" DECIMAL(5,2),
     "turbanSize" DECIMAL(4,2),
     "footSize" TEXT,
@@ -145,6 +157,7 @@ CREATE TABLE "notification_campaigns" (
     "title" TEXT NOT NULL,
     "message" TEXT NOT NULL,
     "imageUrl" TEXT,
+    "videoUrl" TEXT,
     "targetUrl" TEXT,
     "channel" "NotificationChannel" NOT NULL DEFAULT 'BOTH',
     "sentCount" INTEGER NOT NULL DEFAULT 0,
@@ -152,6 +165,22 @@ CREATE TABLE "notification_campaigns" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "notification_campaigns_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "notification_deliveries" (
+    "id" TEXT NOT NULL,
+    "campaignId" TEXT NOT NULL,
+    "subscriberId" TEXT,
+    "subscriberName" TEXT,
+    "subscriberPhone" TEXT NOT NULL,
+    "channel" "NotificationChannel" NOT NULL,
+    "status" "DeliveryStatus" NOT NULL,
+    "messageText" TEXT NOT NULL,
+    "errorReason" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "notification_deliveries_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateIndex
@@ -176,6 +205,9 @@ CREATE INDEX "product_variants_size_color_idx" ON "product_variants"("size", "co
 CREATE INDEX "product_images_productId_isPrimary_idx" ON "product_images"("productId", "isPrimary");
 
 -- CreateIndex
+CREATE INDEX "custom_tailoring_profiles_productId_idx" ON "custom_tailoring_profiles"("productId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "orders_orderNumber_key" ON "orders"("orderNumber");
 
 -- CreateIndex
@@ -184,11 +216,23 @@ CREATE UNIQUE INDEX "customer_subscribers_phone_key" ON "customer_subscribers"("
 -- CreateIndex
 CREATE INDEX "customer_subscribers_isActive_idx" ON "customer_subscribers"("isActive");
 
+-- CreateIndex
+CREATE INDEX "notification_deliveries_campaignId_idx" ON "notification_deliveries"("campaignId");
+
+-- CreateIndex
+CREATE INDEX "notification_deliveries_subscriberPhone_idx" ON "notification_deliveries"("subscriberPhone");
+
+-- CreateIndex
+CREATE INDEX "notification_deliveries_createdAt_idx" ON "notification_deliveries"("createdAt");
+
 -- AddForeignKey
 ALTER TABLE "product_variants" ADD CONSTRAINT "product_variants_productId_fkey" FOREIGN KEY ("productId") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "product_images" ADD CONSTRAINT "product_images_productId_fkey" FOREIGN KEY ("productId") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "custom_tailoring_profiles" ADD CONSTRAINT "custom_tailoring_profiles_productId_fkey" FOREIGN KEY ("productId") REFERENCES "products"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "cart_items" ADD CONSTRAINT "cart_items_productId_fkey" FOREIGN KEY ("productId") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -207,3 +251,9 @@ ALTER TABLE "order_items" ADD CONSTRAINT "order_items_variantId_fkey" FOREIGN KE
 
 -- AddForeignKey
 ALTER TABLE "order_items" ADD CONSTRAINT "order_items_tailoringProfileId_fkey" FOREIGN KEY ("tailoringProfileId") REFERENCES "custom_tailoring_profiles"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "notification_deliveries" ADD CONSTRAINT "notification_deliveries_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "notification_campaigns"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "notification_deliveries" ADD CONSTRAINT "notification_deliveries_subscriberId_fkey" FOREIGN KEY ("subscriberId") REFERENCES "customer_subscribers"("id") ON DELETE SET NULL ON UPDATE CASCADE;
