@@ -56,7 +56,12 @@ export default function Navbar() {
         Wedding season, made unforgettable &nbsp;·&nbsp; Find your perfect fit
       </div>
       <header className={styles.header}>
-        <Link className={styles.brand} href="/" aria-label="Dulhe Raja home">
+        <Link
+          className={styles.brand}
+          href="/"
+          prefetch={false}
+          aria-label="Dulhe Raja home"
+        >
           <Image
             src="/royal-dulhe-raja-icon.png"
             alt="Royal Dulhe Raja Logo"
@@ -72,17 +77,28 @@ export default function Navbar() {
         </Link>
 
         <nav className={styles.nav} aria-label="Main navigation">
-          <Link href="/products">Shop all</Link>
-          <Link href="/products?category=SHERWANI">Sherwanis</Link>
-          <Link href="/products?category=KURTA">Kurtas</Link>
-          <Link href="/products?category=PYJAMA">Pyjamas</Link>
-          <Link href="/products?category=INDO_WESTERN">Indo-Western</Link>
+          <Link href="/products" prefetch={false}>
+            Shop all
+          </Link>
+          <Link href="/products?category=SHERWANI" prefetch={false}>
+            Sherwanis
+          </Link>
+          <Link href="/products?category=KURTA" prefetch={false}>
+            Kurtas
+          </Link>
+          <Link href="/products?category=PYJAMA" prefetch={false}>
+            Pyjamas
+          </Link>
+          <Link href="/products?category=INDO_WESTERN" prefetch={false}>
+            Indo-Western
+          </Link>
           {/* <Link href="/track-order">Track Order</Link> */}
         </nav>
 
         <div className={styles.headerActions}>
           <Link
             href="/products"
+            prefetch={false}
             className={styles.iconBtn}
             aria-label="Search products"
           >
@@ -100,6 +116,7 @@ export default function Navbar() {
           </Link>
           <Link
             href="/wishlist"
+            prefetch={false}
             className={styles.iconBtn}
             aria-label="View wishlist"
           >
@@ -133,7 +150,7 @@ export default function Navbar() {
             </svg>
             <span className={styles.cartCount}>{cartCount}</span>
           </Link> */}
-          <Link href="/admin" className={styles.adminLink}>
+          <Link href="/admin" prefetch={false} className={styles.adminLink}>
             Admin
           </Link>
         </div>

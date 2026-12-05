@@ -5,7 +5,7 @@ const s3Region = process.env.AWS_REGION || "ap-south-1";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
-  partialPrefetching: true,
+  partialPrefetching: false,
   images: {
     remotePatterns: [
       {
@@ -18,7 +18,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/api/(auth|export|import|subscribers|notifications|upload|docs)/:path*",
+        source:
+          "/api/(auth|export|import|subscribers|notifications|upload|docs)/:path*",
         headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }],
       },
       {
