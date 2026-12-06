@@ -133,7 +133,12 @@ async function sendMsg91WhatsAppBulk(params: {
       process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim()
     : process.env.MSG91_WHATSAPP_TEMPLATE_NAME?.trim();
   const languageCode = process.env.MSG91_WHATSAPP_LANGUAGE?.trim() || "en";
+  const namespace = process.env.MSG91_WHATSAPP_NAMESPACE?.trim();
   const fallbackImage = process.env.MSG91_WHATSAPP_DEFAULT_IMAGE_URL?.trim();
+  const bodyParamNames = (process.env.MSG91_WHATSAPP_BODY_PARAM_NAMES || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   if (!authkey || !integratedNumber || !templateName) {
     const err = hasVideo
@@ -157,20 +162,29 @@ async function sendMsg91WhatsAppBulk(params: {
         ? fallbackImage
         : undefined;
 
-  const components: Record<string, { type: string; value: string }> = {
+  const makeTextComp = (value: string, idx: number) => ({
+    type: "text",
+    value,
+    ...(bodyParamNames[idx] ? { parameter_name: bodyParamNames[idx] } : {}),
+  });
+
+  const components: Record<
+    string,
+    { type: string; value: string; parameter_name?: string }
+  > = {
     ...(hasVideo
       ? { header_1: { type: "video", value: params.videoUrl! } }
       : headerImage
         ? { header_1: { type: "image", value: headerImage } }
         : {}),
-    body_1: { type: "text", value: sanitizeVar(params.title, 100) },
-    body_2: { type: "text", value: sanitizeVar(params.details, 240) },
-    body_3: { type: "text", value: params.url },
+    body_1: makeTextComp(sanitizeVar(params.title, 100), 0),
+    body_2: makeTextComp(sanitizeVar(params.details, 240), 1),
+    body_3: makeTextComp(params.url, 2),
   };
 
   try {
     const response = await fetch(
-      "https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
+      "https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/",
       {
         method: "POST",
         headers: {
@@ -182,6 +196,7 @@ async function sendMsg91WhatsAppBulk(params: {
           integrated_number: integratedNumber,
           content_type: "template",
           payload: {
+            messaging_product: "whatsapp",
             type: "template",
             template: {
               name: templateName,
@@ -189,6 +204,7 @@ async function sendMsg91WhatsAppBulk(params: {
                 code: languageCode,
                 policy: "deterministic",
               },
+              ...(namespace ? { namespace } : {}),
               to_and_components: [
                 {
                   to: params.recipients.map(toMsg91Number),
