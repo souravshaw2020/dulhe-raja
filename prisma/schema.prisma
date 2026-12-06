@@ -212,6 +212,8 @@ enum CampaignType {
 
 enum DeliveryStatus {
   SENT
+  DELIVERED
+  READ
   FAILED
 }
 
@@ -244,12 +246,15 @@ model NotificationDelivery {
   subscriberPhone String
   channel         NotificationChannel
   status          DeliveryStatus
-  messageText     String
-  errorReason     String?
-  createdAt       DateTime             @default(now())
+  messageText       String
+  errorReason       String?
+  providerRequestId String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @default(now()) @updatedAt
 
   @@index([campaignId])
   @@index([subscriberPhone])
+  @@index([providerRequestId])
   @@index([createdAt])
   @@map("notification_deliveries")
 }

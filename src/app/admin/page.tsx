@@ -77,7 +77,7 @@ interface DeliveryRow {
   subscriberName?: string | null;
   subscriberPhone: string;
   channel: "WHATSAPP" | "SMS" | "BOTH";
-  status: "SENT" | "FAILED";
+  status: "SENT" | "DELIVERED" | "READ" | "FAILED";
   messageText: string;
   errorReason?: string | null;
   createdAt: string;
@@ -214,9 +214,10 @@ export default function AdminPage() {
   const [subMsgChannel, setSubMsgChannel] = useState<
     "ALL" | "WHATSAPP" | "SMS"
   >("ALL");
-  const [subMsgStatus, setSubMsgStatus] = useState<"ALL" | "SENT" | "FAILED">(
-    "ALL",
-  );
+  const [subMsgStatus, setSubMsgStatus] = useState<
+    "ALL" | "SENT" | "DELIVERED" | "READ" | "FAILED"
+  >("ALL");
+  const [syncingMsg91Logs, setSyncingMsg91Logs] = useState(false);
   const [subscribers, setSubscribers] = useState<SubscriberRow[]>([]);
   const subscriberCount = subscribers.filter((s) => s.isActive).length;
   const [recipientMode, setRecipientMode] = useState<"ALL" | "SELECTED">("ALL");
@@ -938,6 +939,36 @@ export default function AdminPage() {
       await loadAdminData();
     } catch {
       notifyStatus("Network error deleting tailoring profile.", "error");
+    }
+  };
+
+  const handleSyncMsg91Logs = async () => {
+    setSyncingMsg91Logs(true);
+    try {
+      const res = await fetch("/api/notifications/sync-logs", {
+        method: "POST",
+      });
+      const data = (await res.json()) as {
+        fetched?: number;
+        updated?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        notifyStatus(
+          data.error || "Could not sync MSG91 WhatsApp logs.",
+          "error",
+        );
+        return;
+      }
+      notifyStatus(
+        `Synced MSG91 logs: ${data.fetched ?? 0} checked, ${data.updated ?? 0} updated.`,
+        "success",
+      );
+      await loadAdminData();
+    } catch {
+      notifyStatus("Network error syncing MSG91 logs.", "error");
+    } finally {
+      setSyncingMsg91Logs(false);
     }
   };
 
@@ -3431,18 +3462,22 @@ export default function AdminPage() {
                                         <td>
                                           <span
                                             className={
-                                              d.status === "SENT"
-                                                ? styles.badgeSent
-                                                : styles.badgeFailed
+                                              d.status === "FAILED"
+                                                ? styles.badgeFailed
+                                                : styles.badgeSent
                                             }
                                           >
                                             {d.status}
                                           </span>
                                         </td>
                                         <td>
-                                          {d.status === "SENT" ? (
+                                          {d.status !== "FAILED" ? (
                                             <span className={styles.hint}>
-                                              Delivered via MSG91
+                                              {d.status === "READ"
+                                                ? "Read by subscriber"
+                                                : d.status === "DELIVERED"
+                                                  ? "Delivered on WhatsApp"
+                                                  : "Submitted to MSG91"}
                                             </span>
                                           ) : (
                                             <div className={styles.errorNote}>
@@ -3467,12 +3502,25 @@ export default function AdminPage() {
           </section>
 
           <section className={styles.panel}>
-            <h2>Messages Received by Subscribers</h2>
-            <p className={styles.hint} style={{ marginBottom: "14px" }}>
-              Filter by subscriber name or phone number to inspect every
-              WhatsApp and SMS message sent to each customer, along with
-              delivery status and any error reason.
-            </p>
+            <div className={styles.sectionHeader}>
+              <div>
+                <h2 style={{ marginBottom: "4px" }}>
+                  Messages Received by Subscribers
+                </h2>
+                <p className={styles.hint} style={{ margin: 0 }}>
+                  Live WhatsApp &amp; SMS delivery status synced from MSG91 logs
+                  and webhook reports.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.btnOutline}
+                disabled={syncingMsg91Logs}
+                onClick={handleSyncMsg91Logs}
+              >
+                {syncingMsg91Logs ? "Syncing MSG91..." : "Sync MSG91 Logs"}
+              </button>
+            </div>
 
             <div className={styles.msgToolbar}>
               <div className={styles.msgFilters}>
@@ -3488,18 +3536,20 @@ export default function AdminPage() {
                     {ch}
                   </button>
                 ))}
-                {(["ALL", "SENT", "FAILED"] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setSubMsgStatus(st)}
-                    className={`${styles.tab} ${
-                      subMsgStatus === st ? styles.tabActive : ""
-                    }`}
-                  >
-                    {st === "ALL" ? "All Status" : st}
-                  </button>
-                ))}
+                {(["ALL", "SENT", "DELIVERED", "READ", "FAILED"] as const).map(
+                  (st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setSubMsgStatus(st)}
+                      className={`${styles.tab} ${
+                        subMsgStatus === st ? styles.tabActive : ""
+                      }`}
+                    >
+                      {st === "ALL" ? "All Status" : st}
+                    </button>
+                  ),
+                )}
               </div>
               <input
                 type="search"
@@ -3584,9 +3634,9 @@ export default function AdminPage() {
                               </span>
                               <span
                                 className={
-                                  d.status === "SENT"
-                                    ? styles.badgeSent
-                                    : styles.badgeFailed
+                                  d.status === "FAILED"
+                                    ? styles.badgeFailed
+                                    : styles.badgeSent
                                 }
                               >
                                 {d.status}

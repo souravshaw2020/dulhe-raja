@@ -24,6 +24,53 @@ export interface BroadcastParams {
 interface BulkSendResult {
   ok: boolean;
   error?: string;
+  requestId?: string;
+}
+
+function parseMsg91JsonResponse(
+  status: number,
+  rawText: string,
+): BulkSendResult {
+  let parsed: Record<string, unknown> | null = null;
+  try {
+    parsed = JSON.parse(rawText) as Record<string, unknown>;
+  } catch {
+    parsed = null;
+  }
+
+  const requestId =
+    (typeof parsed?.request_id === "string" && parsed.request_id) ||
+    (typeof parsed?.requestId === "string" && parsed.requestId) ||
+    (typeof parsed?.message === "string" &&
+    parsed.type === "success" &&
+    /^[a-f0-9-]{8,}$/i.test(parsed.message)
+      ? parsed.message
+      : undefined);
+
+  const hasLogicalError =
+    status < 200 ||
+    status >= 300 ||
+    parsed?.hasError === true ||
+    parsed?.status === "fail" ||
+    parsed?.status === "error" ||
+    parsed?.type === "error";
+
+  if (hasLogicalError) {
+    const serializedErrors =
+      typeof parsed?.errors === "string"
+        ? parsed.errors
+        : parsed?.errors
+          ? JSON.stringify(parsed.errors)
+          : "";
+    const errDetail: string =
+      serializedErrors ||
+      (typeof parsed?.message === "string" ? parsed.message : "") ||
+      rawText ||
+      `HTTP ${status}`;
+    return { ok: false, error: errDetail.slice(0, 300), requestId };
+  }
+
+  return { ok: true, requestId };
 }
 
 export function normalizePhone(phone: string): string {
@@ -154,16 +201,12 @@ async function sendMsg91WhatsAppBulk(params: {
       },
     );
 
-    if (!response.ok) {
-      const errText = await response.text();
-      console.error("MSG91 WhatsApp bulk failed:", errText);
-      return {
-        ok: false,
-        error: errText.slice(0, 300) || `HTTP ${response.status}`,
-      };
+    const rawText = await response.text();
+    const parsed = parseMsg91JsonResponse(response.status, rawText);
+    if (!parsed.ok) {
+      console.error("MSG91 WhatsApp bulk failed:", parsed.error);
     }
-
-    return { ok: true };
+    return parsed;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Network error";
     console.error("MSG91 WhatsApp network error:", msg);
@@ -211,16 +254,12 @@ async function sendMsg91SmsBulk(params: {
       }),
     });
 
-    if (!response.ok) {
-      const errText = await response.text();
-      console.error("MSG91 SMS bulk failed:", errText);
-      return {
-        ok: false,
-        error: errText.slice(0, 300) || `HTTP ${response.status}`,
-      };
+    const rawText = await response.text();
+    const parsed = parseMsg91JsonResponse(response.status, rawText);
+    if (!parsed.ok) {
+      console.error("MSG91 SMS bulk failed:", parsed.error);
     }
-
-    return { ok: true };
+    return parsed;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Network error";
     console.error("MSG91 SMS network error:", msg);
@@ -329,6 +368,7 @@ export async function broadcastToCustomers(params: BroadcastParams) {
     status: DeliveryStatus;
     messageText: string;
     errorReason: string | null;
+    providerRequestId: string | null;
   }[] = [];
 
   if (channel === "WHATSAPP" || channel === "BOTH") {
@@ -354,6 +394,7 @@ export async function broadcastToCustomers(params: BroadcastParams) {
           status: res.ok ? "SENT" : "FAILED",
           messageText: renderedMessage,
           errorReason: res.ok ? null : res.error || "WhatsApp send failed",
+          providerRequestId: res.requestId ?? null,
         });
       }
     }
@@ -380,6 +421,7 @@ export async function broadcastToCustomers(params: BroadcastParams) {
           status: res.ok ? "SENT" : "FAILED",
           messageText: renderedMessage,
           errorReason: res.ok ? null : res.error || "SMS send failed",
+          providerRequestId: res.requestId ?? null,
         });
       }
     }
@@ -411,5 +453,38 @@ export async function broadcastToCustomers(params: BroadcastParams) {
         orderBy: { createdAt: "desc" },
       },
     },
+  });
+}
+
+export function mapMsg91Status(rawStatus: unknown): DeliveryStatus | null {
+  if (typeof rawStatus !== "string") return null;
+  const s = rawStatus.trim().toLowerCase();
+  if (
+    s === "failed" ||
+    s === "fail" ||
+    s === "rejected" ||
+    s === "undelivered" ||
+    s === "error"
+  ) {
+    return "FAILED";
+  }
+  if (s === "read" || s === "seen") return "READ";
+  if (s === "delivered") return "DELIVERED";
+  if (s === "sent" || s === "submitted" || s === "queued" || s === "accepted") {
+    return "SENT";
+  }
+  return null;
+}
+
+export async function recalculateCampaignCounts(campaignId: string) {
+  const deliveries = await prisma.notificationDelivery.findMany({
+    where: { campaignId },
+    select: { status: true },
+  });
+  const failedCount = deliveries.filter((d) => d.status === "FAILED").length;
+  const sentCount = deliveries.length - failedCount;
+  await prisma.notificationCampaign.update({
+    where: { id: campaignId },
+    data: { sentCount, failedCount },
   });
 }
