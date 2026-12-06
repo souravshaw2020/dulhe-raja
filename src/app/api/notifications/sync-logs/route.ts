@@ -42,72 +42,6 @@ function extractLogsArray(payload: unknown): Msg91LogEntry[] {
   return [];
 }
 
-async function fetchMsg91WhatsAppLogs(
-  authkey: string,
-  integratedNumber: string,
-  startDate: string,
-  endDate: string,
-): Promise<{ entries?: Msg91LogEntry[]; error?: string }> {
-  const customUrl = process.env.MSG91_WHATSAPP_LOGS_URL?.trim();
-  const candidates = customUrl
-    ? [customUrl]
-    : [
-        "https://control.msg91.com/api/v5/report/logs/p/whatsapp",
-        "https://control.msg91.com/api/v5/report/logs/whatsapp",
-      ];
-
-  let lastError = "MSG91 WhatsApp Logs API request failed.";
-
-  for (const baseUrl of candidates) {
-    const sep = baseUrl.includes("?") ? "&" : "?";
-    const url = `${baseUrl}${sep}startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}&integrated_number=${encodeURIComponent(integratedNumber)}`;
-
-    const res = await fetch(url, {
-      method: "GET",
-      headers: {
-        accept: "application/json",
-        authkey,
-      },
-      cache: "no-store",
-    });
-
-    const rawText = await res.text();
-    if (res.status === 404) {
-      lastError = `404 Not Found at ${baseUrl}`;
-      continue;
-    }
-
-    if (!res.ok) {
-      return {
-        error: `MSG91 Logs API returned HTTP ${res.status}: ${rawText.slice(0, 220)}`,
-      };
-    }
-
-    try {
-      const parsed = JSON.parse(rawText) as Record<string, unknown>;
-      if (typeof parsed?.error === "string" && parsed.error) {
-        return { error: `MSG91 Logs API error: ${parsed.error}` };
-      }
-      if (parsed?.hasError === true) {
-        const msg =
-          typeof parsed.errors === "string"
-            ? parsed.errors
-            : JSON.stringify(
-                parsed.errors ?? parsed.message ?? "Unknown error",
-              );
-        return { error: `MSG91 Logs API error: ${msg.slice(0, 220)}` };
-      }
-      return { entries: extractLogsArray(parsed) };
-    } catch {
-      return { error: "MSG91 Logs API returned a non-JSON response." };
-    }
-  }
-
-  return {
-    error: `${lastError}. Copy the exact GET URL from https://docs.msg91.com/whatsapp/whatsapp-logs into MSG91_WHATSAPP_LOGS_URL, or configure the real-time webhook at /api/webhooks/msg91/whatsapp.`,
-  };
-}
-
 // POST /api/notifications/sync-logs (Admin only)
 export async function POST() {
   const session = await getAdminSession();
@@ -116,16 +50,9 @@ export async function POST() {
   }
 
   const authkey = process.env.MSG91_AUTH_KEY?.trim();
-  const integratedNumber = process.env.MSG91_WHATSAPP_NUMBER?.trim().replace(
-    /^\+/,
-    "",
-  );
-  if (!authkey || !integratedNumber) {
+  if (!authkey) {
     return NextResponse.json(
-      {
-        error:
-          "Missing MSG91_AUTH_KEY or MSG91_WHATSAPP_NUMBER in environment.",
-      },
+      { error: "Missing MSG91_AUTH_KEY in environment." },
       { status: 400 },
     );
   }
@@ -136,22 +63,60 @@ export async function POST() {
   start.setDate(start.getDate() - 2);
   const fmt = (d: Date) => d.toISOString().slice(0, 10);
 
-  try {
-    const result = await fetchMsg91WhatsAppLogs(
-      authkey,
-      integratedNumber,
-      fmt(start),
-      fmt(end),
-    );
+  const baseUrl =
+    process.env.MSG91_WHATSAPP_LOGS_URL?.trim() ||
+    "https://control.msg91.com/api/v5/report/logs/wa";
+  const sep = baseUrl.includes("?") ? "&" : "?";
+  const url = `${baseUrl}${sep}startDate=${encodeURIComponent(fmt(start))}&endDate=${encodeURIComponent(fmt(end))}`;
 
-    if (result.error || !result.entries) {
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        authkey,
+      },
+      cache: "no-store",
+    });
+
+    const rawText = await res.text();
+    if (!res.ok) {
       return NextResponse.json(
-        { error: result.error || "Failed to fetch MSG91 WhatsApp logs." },
+        {
+          error: `MSG91 Logs API returned HTTP ${res.status}: ${rawText.slice(0, 220)}`,
+        },
         { status: 502 },
       );
     }
 
-    const entries = result.entries;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { error: `MSG91 Logs API returned non-JSON: ${rawText.slice(0, 160)}` },
+        { status: 502 },
+      );
+    }
+
+    if (typeof parsed?.error === "string" && parsed.error) {
+      return NextResponse.json(
+        { error: `MSG91 Logs API error: ${parsed.error}` },
+        { status: 502 },
+      );
+    }
+    if (parsed?.hasError === true) {
+      const msg =
+        typeof parsed.errors === "string"
+          ? parsed.errors
+          : JSON.stringify(parsed.errors ?? parsed.message ?? "Unknown error");
+      return NextResponse.json(
+        { error: `MSG91 Logs API error: ${msg.slice(0, 220)}` },
+        { status: 502 },
+      );
+    }
+
+    const entries = extractLogsArray(parsed);
     let updated = 0;
     const touchedCampaigns = new Set<string>();
 
