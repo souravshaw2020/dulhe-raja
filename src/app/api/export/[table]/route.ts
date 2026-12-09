@@ -7,6 +7,8 @@ const EXPORT_TABLES = new Set([
   "products",
   "variants",
   "images",
+  "videos",
+  "video",
   "tailoring",
   "subscribers",
   "campaigns",
@@ -93,6 +95,49 @@ export async function GET(
           rows,
         );
         filename = "product-images.csv";
+        break;
+      }
+
+      case "videos":
+      case "video": {
+        const rows = await prisma.notificationCampaign.findMany({
+          where: {
+            videoUrl: { not: null },
+          },
+          orderBy: { createdAt: "desc" },
+        });
+
+        const formatted = rows
+          .filter((r) => Boolean(r.videoUrl && r.videoUrl.trim()))
+          .map((r) => ({
+            campaignId: r.id,
+            campaignType: r.campaignType,
+            category: r.category ?? "",
+            title: r.title,
+            videoUrl: r.videoUrl ?? "",
+            targetUrl: r.targetUrl ?? "",
+            channel: r.channel,
+            sentCount: r.sentCount,
+            failedCount: r.failedCount,
+            createdAt: r.createdAt,
+          }));
+
+        csv = buildCsv(
+          [
+            "campaignId",
+            "campaignType",
+            "category",
+            "title",
+            "videoUrl",
+            "targetUrl",
+            "channel",
+            "sentCount",
+            "failedCount",
+            "createdAt",
+          ],
+          formatted,
+        );
+        filename = "videos.csv";
         break;
       }
 

@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { formatINR } from "@/lib/session";
 import { isWishlisted, toggleWishlist, WISHLIST_EVENT } from "@/lib/wishlist";
+import { getAllDisplaySizes, normalizeSizeKey } from "@/lib/sizes";
 // import { getCartSessionId } from "@/lib/session";
 import styles from "./page.module.css";
 import { useToast } from "@/components/ToastProvider";
@@ -47,8 +48,30 @@ export default function ProductDetailClient({
   const [activeImage, setActiveImage] = useState(
     product.images[0]?.s3Url || "/globe.svg",
   );
-  const [selectedVariantId, setSelectedVariantId] = useState(
-    product.variants[0]?.id || "",
+
+  const uniqueColors = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const v of product.variants) {
+      const c = v.color.trim();
+      if (c && !seen.has(c)) {
+        seen.add(c);
+        list.push(c);
+      }
+    }
+    return list;
+  }, [product.variants]);
+
+  const firstAvailableVariant = useMemo(
+    () => product.variants.find((v) => v.stock > 0) ?? null,
+    [product.variants],
+  );
+
+  const [selectedColor, setSelectedColor] = useState<string>(
+    firstAvailableVariant?.color.trim() || uniqueColors[0] || "",
+  );
+  const [selectedVariantId, setSelectedVariantId] = useState<string>(
+    firstAvailableVariant?.id || "",
   );
   const [quantity, setQuantity] = useState(1);
   // const [bagMsg, setBagMsg] = useState<string | null>(null);
@@ -92,13 +115,66 @@ export default function ProductDetailClient({
     return () => window.removeEventListener(WISHLIST_EVENT, sync);
   }, [product.id]);
 
+  const allDisplaySizes = useMemo(
+    () => getAllDisplaySizes(product.variants.map((v) => v.size)),
+    [product.variants],
+  );
+
+  const variantsForColor = useMemo(() => {
+    if (!selectedColor) return product.variants;
+    return product.variants.filter((v) => v.color.trim() === selectedColor);
+  }, [product.variants, selectedColor]);
+
+  const variantBySizeKey = useMemo(() => {
+    const map = new Map<string, VariantData>();
+    for (const v of variantsForColor) {
+      const key = normalizeSizeKey(v.size);
+      const existing = map.get(key);
+      if (!existing || (existing.stock <= 0 && v.stock > 0)) {
+        map.set(key, v);
+      }
+    }
+    return map;
+  }, [variantsForColor]);
+
   const selectedVariant = product.variants.find(
     (v) => v.id === selectedVariantId,
   );
+  const maxStock = selectedVariant?.stock ?? 0;
+
+  const handleSelectColor = (color: string) => {
+    setSelectedColor(color);
+    const colorVariants = product.variants.filter(
+      (v) => v.color.trim() === color,
+    );
+    const currentSizeKey = selectedVariant
+      ? normalizeSizeKey(selectedVariant.size)
+      : "";
+    const sameSizeInStock = currentSizeKey
+      ? colorVariants.find(
+          (v) => normalizeSizeKey(v.size) === currentSizeKey && v.stock > 0,
+        )
+      : undefined;
+    const nextVariant =
+      sameSizeInStock || colorVariants.find((v) => v.stock > 0) || null;
+    setSelectedVariantId(nextVariant?.id || "");
+    if (nextVariant && nextVariant.stock > 0) {
+      setQuantity((q) => Math.min(Math.max(1, q), nextVariant.stock));
+    } else {
+      setQuantity(1);
+    }
+  };
+
+  const handleSelectSize = (variant: VariantData) => {
+    if (variant.stock <= 0) return;
+    setSelectedVariantId(variant.id);
+    setQuantity((q) => Math.min(Math.max(1, q), variant.stock));
+  };
+
   const rawPrice = product.basePrice + (selectedVariant?.priceAdjustment || 0);
   const disc = product.discountPercent ?? 0;
   const finalPrice = disc > 0 ? rawPrice * (1 - disc / 100) : rawPrice;
-  // const outOfStock = selectedVariant ? selectedVariant.stock <= 0 : false;
+  // const outOfStock = selectedVariant ? selectedVariant.stock <= 0 : true;
 
   // const handleAddToCart = async () => {
   //   setBagMsg(null);
@@ -193,10 +269,18 @@ export default function ProductDetailClient({
         return;
       }
 
-      const rawMap = localStorage.getItem("dulhe_raja_tailoring_map");
-      const map = rawMap ? (JSON.parse(rawMap) as Record<string, string>) : {};
-      map[product.id] = data.id;
-      localStorage.setItem("dulhe_raja_tailoring_map", JSON.stringify(map));
+      try {
+        const rawMap = localStorage.getItem("dulhe_raja_tailoring_map");
+        const parsed = rawMap ? (JSON.parse(rawMap) as unknown) : {};
+        const map =
+          parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? (parsed as Record<string, string>)
+            : {};
+        map[product.id] = data.id;
+        localStorage.setItem("dulhe_raja_tailoring_map", JSON.stringify(map));
+      } catch {
+        // ignore corrupted or unavailable localStorage
+      }
 
       const okMsg =
         "Measurements saved and linked to this product for our tailors.";
@@ -287,48 +371,109 @@ export default function ProductDetailClient({
                 {disc}% OFF
               </span>
             )}
-            {selectedVariant && (
-              <span className={styles.stock}>
-                {selectedVariant.stock > 0
-                  ? `${selectedVariant.stock} in stock · SKU ${selectedVariant.sku}`
-                  : "Out of stock"}
-              </span>
-            )}
+            <span className={styles.stock}>
+              {selectedVariant && selectedVariant.stock > 0
+                ? `${selectedVariant.stock} in stock · SKU ${selectedVariant.sku}`
+                : "Currently out of stock"}
+            </span>
           </div>
 
           {product.description && (
             <p className={styles.desc}>{product.description}</p>
           )}
 
-          {product.variants.length > 0 && (
+          {uniqueColors.length > 0 && (
             <div>
-              <span className={styles.label}>Select Color &amp; Size</span>
+              <div className={styles.selectorHeader}>
+                <span className={styles.label}>Color</span>
+                <span className={styles.selectedValue}>{selectedColor}</span>
+              </div>
               <div className={styles.variantGrid}>
-                {product.variants.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => setSelectedVariantId(v.id)}
-                    className={`${styles.variantBtn} ${
-                      selectedVariantId === v.id ? styles.variantActive : ""
-                    }`}
-                  >
-                    {v.color} / {v.size}
-                  </button>
-                ))}
+                {uniqueColors.map((color) => {
+                  const hasStockInColor = product.variants.some(
+                    (v) => v.color.trim() === color && v.stock > 0,
+                  );
+                  return (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => handleSelectColor(color)}
+                      className={`${styles.variantBtn} ${
+                        selectedColor === color ? styles.variantActive : ""
+                      } ${!hasStockInColor ? styles.colorMuted : ""}`}
+                    >
+                      {color}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
+
+          <div>
+            <div className={styles.selectorHeader}>
+              <span className={styles.label}>Select Size</span>
+              <span className={styles.selectedValue}>
+                {selectedVariant
+                  ? `Selected: ${selectedVariant.size}`
+                  : "No sizes available"}
+              </span>
+            </div>
+            <div
+              className={styles.sizeGrid}
+              role="radiogroup"
+              aria-label="Select Size"
+            >
+              {allDisplaySizes.map((sz) => {
+                const match = variantBySizeKey.get(normalizeSizeKey(sz));
+                const isAvailable = Boolean(match && match.stock > 0);
+                const isSelected = Boolean(
+                  isAvailable && match && selectedVariantId === match.id,
+                );
+
+                return (
+                  <button
+                    key={sz}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    aria-disabled={!isAvailable}
+                    disabled={!isAvailable}
+                    title={
+                      isAvailable
+                        ? `Select size ${sz} (${match!.stock} in stock)`
+                        : `Size ${sz} is not available`
+                    }
+                    onClick={() => {
+                      if (isAvailable && match) handleSelectSize(match);
+                    }}
+                    className={`${styles.sizeBtn} ${
+                      isSelected ? styles.sizeActive : ""
+                    } ${!isAvailable ? styles.sizeUnavailable : ""}`}
+                  >
+                    <span>{sz}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className={styles.qtyRow}>
             <input
               type="number"
               min={1}
-              max={selectedVariant?.stock || 10}
+              max={maxStock > 0 ? maxStock : 1}
+              disabled={maxStock <= 0}
               value={quantity}
-              onChange={(e) =>
-                setQuantity(Math.max(1, Number(e.target.value) || 1))
-              }
+              onChange={(e) => {
+                const parsed = parseInt(e.target.value, 10);
+                if (Number.isNaN(parsed)) {
+                  setQuantity(1);
+                  return;
+                }
+                const upper = maxStock > 0 ? maxStock : 1;
+                setQuantity(Math.min(upper, Math.max(1, parsed)));
+              }}
               className={styles.qtyInput}
               aria-label="Quantity"
             />

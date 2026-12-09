@@ -6,13 +6,21 @@ import { formatINR } from "@/lib/session";
 import styles from "./page.module.css";
 import Loader from "@/components/Loader";
 import { useToast, type ToastVariant } from "@/components/ToastProvider";
+import {
+  buildSkuForSize,
+  LETTER_SIZES,
+  normalizeSizeKey,
+  NUMERIC_SIZES,
+  STANDARD_SIZES,
+} from "@/lib/sizes";
 
 // type AdminTab = "products" | "orders" | "broadcasts" | "csv";
 type AdminTab = "products" | "tailoring" | "broadcasts" | "csv";
 
 interface VariantDraft {
   color: string;
-  size: string;
+  sizes: string[];
+  customSizeInput: string;
   sku: string;
   stock: string;
   priceAdjustment: string;
@@ -148,6 +156,7 @@ const EXPORT_TABLES = [
   "products",
   "variants",
   "images",
+  "videos",
   // "orders",
   // "order-items",
   "tailoring",
@@ -168,21 +177,6 @@ const CSV_REQUIRED_HEADERS: Record<string, string> = {
   tailoring:
     "Required columns: customerName*, customerPhone*, chest*, waist*, shoulderWidth*, armLength*. Optional: id, customerEmail, kurtaLength, neck, hip, fittingType (SLIM | REGULAR | COMFORT), notes",
 };
-
-const STANDARD_SIZES: readonly string[] = [
-  "S",
-  "M",
-  "L",
-  "XL",
-  "XXL",
-  "36",
-  "38",
-  "40",
-  "42",
-  "44",
-  "46",
-  "Free Size",
-];
 
 export default function AdminPage() {
   const { toast } = useToast();
@@ -225,6 +219,11 @@ export default function AdminPage() {
     [],
   );
   const [contactSearch, setContactSearch] = useState("");
+  const [manageSubSearch, setManageSubSearch] = useState("");
+  const [manageSubFilter, setManageSubFilter] = useState<
+    "ALL" | "ACTIVE" | "WHATSAPP" | "SMS" | "INACTIVE"
+  >("ALL");
+  const [busySubscriberId, setBusySubscriberId] = useState<string | null>(null);
   const [tailoringProfiles, setTailoringProfiles] = useState<
     TailoringProfileRow[]
   >([]);
@@ -247,8 +246,9 @@ export default function AdminPage() {
   const [variants, setVariants] = useState<VariantDraft[]>([
     {
       color: "Maroon & Gold",
-      size: "M",
-      sku: "SHR-VEL-MAR-M",
+      sizes: ["M", "L", "XL"],
+      customSizeInput: "",
+      sku: "SHR-VEL-MAR",
       stock: "2",
       priceAdjustment: "",
     },
@@ -286,9 +286,17 @@ export default function AdminPage() {
   const [addingVariantForProductId, setAddingVariantForProductId] = useState<
     string | null
   >(null);
-  const [newVariant, setNewVariant] = useState({
+  const [newVariant, setNewVariant] = useState<{
+    color: string;
+    sizes: string[];
+    customSizeInput: string;
+    sku: string;
+    stock: string;
+    priceAdjustment: string;
+  }>({
     color: "",
-    size: "",
+    sizes: [],
+    customSizeInput: "",
     sku: "",
     stock: "1",
     priceAdjustment: "",
@@ -400,6 +408,73 @@ export default function AdminPage() {
     }
   };
 
+  const handleToggleSubscriberField = async (
+    sub: SubscriberRow,
+    field: "whatsappOptIn" | "smsOptIn" | "isActive",
+  ) => {
+    setBusySubscriberId(sub.id);
+    setStatusMsg(null);
+    const nextValue = !sub[field];
+    try {
+      const res = await fetch(`/api/subscribers/${sub.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [field]: nextValue }),
+      });
+      const data = (await res.json()) as SubscriberRow & { error?: string };
+      if (!res.ok) {
+        notifyStatus(data.error || "Failed to update subscriber.", "error");
+        return;
+      }
+      setSubscribers((prev) =>
+        prev.map((item) => (item.id === sub.id ? { ...item, ...data } : item)),
+      );
+      if (field === "isActive" && !nextValue) {
+        setSelectedSubscriberIds((prev) => prev.filter((id) => id !== sub.id));
+      }
+      const label =
+        field === "whatsappOptIn"
+          ? `WhatsApp ${nextValue ? "enabled" : "disabled"}`
+          : field === "smsOptIn"
+            ? `SMS ${nextValue ? "enabled" : "disabled"}`
+            : nextValue
+              ? "Subscriber reactivated"
+              : "Subscriber paused";
+      notifyStatus(`${label} for ${sub.name || sub.phone}.`, "success");
+    } catch {
+      notifyStatus("Network error updating subscriber.", "error");
+    } finally {
+      setBusySubscriberId(null);
+    }
+  };
+
+  const handleDeleteSubscriber = async (sub: SubscriberRow) => {
+    const confirmed = window.confirm(
+      `Permanently delete subscriber ${sub.name ? `${sub.name} (${sub.phone})` : sub.phone}? Past campaign delivery logs will remain intact.`,
+    );
+    if (!confirmed) return;
+
+    setBusySubscriberId(sub.id);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`/api/subscribers/${sub.id}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        notifyStatus(data.error || "Failed to delete subscriber.", "error");
+        return;
+      }
+      setSubscribers((prev) => prev.filter((item) => item.id !== sub.id));
+      setSelectedSubscriberIds((prev) => prev.filter((id) => id !== sub.id));
+      notifyStatus(`Deleted subscriber ${sub.name || sub.phone}.`, "success");
+    } catch {
+      notifyStatus("Network error deleting subscriber.", "error");
+    } finally {
+      setBusySubscriberId(null);
+    }
+  };
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setAuthenticated(false);
@@ -411,7 +486,8 @@ export default function AdminPage() {
       ...prev,
       {
         color: prev[0]?.color || "",
-        size: "L",
+        sizes: ["M"],
+        customSizeInput: "",
         sku: "",
         stock: "1",
         priceAdjustment: "",
@@ -426,11 +502,50 @@ export default function AdminPage() {
 
   const updateVariantRow = (
     idx: number,
-    field: keyof VariantDraft,
+    field: Exclude<keyof VariantDraft, "sizes">,
     value: string,
   ) => {
     setVariants((prev) =>
       prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)),
+    );
+  };
+
+  const toggleVariantRowSize = (idx: number, sz: string) => {
+    const key = normalizeSizeKey(sz);
+    setVariants((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        const exists = row.sizes.some((s) => normalizeSizeKey(s) === key);
+        return {
+          ...row,
+          sizes: exists
+            ? row.sizes.filter((s) => normalizeSizeKey(s) !== key)
+            : [...row.sizes, sz],
+        };
+      }),
+    );
+  };
+
+  const setVariantRowSizes = (idx: number, sizes: string[]) => {
+    setVariants((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, sizes } : row)),
+    );
+  };
+
+  const addCustomSizeToVariantRow = (idx: number) => {
+    setVariants((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        const custom = row.customSizeInput.trim();
+        if (!custom) return row;
+        const key = normalizeSizeKey(custom);
+        const exists = row.sizes.some((s) => normalizeSizeKey(s) === key);
+        return {
+          ...row,
+          sizes: exists ? row.sizes : [...row.sizes, custom],
+          customSizeInput: "",
+        };
+      }),
     );
   };
 
@@ -552,13 +667,21 @@ export default function AdminPage() {
     const skus = new Set<string>();
     variants.forEach((v, i) => {
       if (!v.color.trim()) errs[`variant_color_${i}`] = "Color is required.";
-      if (!v.size.trim()) errs[`variant_size_${i}`] = "Size is required.";
+      if (v.sizes.length === 0) {
+        errs[`variant_size_${i}`] = "Select at least one size.";
+      }
       if (v.sku.trim().length < 3) {
         errs[`variant_sku_${i}`] = "SKU must be at least 3 characters.";
-      } else if (skus.has(v.sku.trim())) {
-        errs[`variant_sku_${i}`] = "Duplicate SKU in form.";
       } else {
-        skus.add(v.sku.trim());
+        for (const sz of v.sizes) {
+          const generatedSku = buildSkuForSize(v.sku, sz, v.sizes.length);
+          if (skus.has(generatedSku)) {
+            errs[`variant_sku_${i}`] =
+              `Duplicate SKU (${generatedSku}) in form.`;
+            break;
+          }
+          skus.add(generatedSku);
+        }
       }
       const st = parseInt(v.stock, 10);
       if (v.stock === "" || Number.isNaN(st) || st < 0) {
@@ -606,15 +729,17 @@ export default function AdminPage() {
       isPrimary: img.isPrimary,
     }));
 
-    const formattedVariants = variants.map((v) => ({
-      color: v.color.trim(),
-      size: v.size.trim(),
-      sku: v.sku.trim(),
-      stock: Math.max(0, parseInt(v.stock, 10) || 0),
-      ...(v.priceAdjustment.trim() !== ""
-        ? { priceAdjustment: Number(v.priceAdjustment) }
-        : {}),
-    }));
+    const formattedVariants = variants.flatMap((v) =>
+      v.sizes.map((sz) => ({
+        color: v.color.trim(),
+        size: sz.trim(),
+        sku: buildSkuForSize(v.sku, sz, v.sizes.length),
+        stock: Math.max(0, parseInt(v.stock, 10) || 0),
+        ...(v.priceAdjustment.trim() !== ""
+          ? { priceAdjustment: Number(v.priceAdjustment) }
+          : {}),
+      })),
+    );
 
     try {
       const res = await fetch("/api/products", {
@@ -659,7 +784,14 @@ export default function AdminPage() {
         allowsCustomTailoring: true,
       });
       setVariants([
-        { color: "", size: "M", sku: "", stock: "1", priceAdjustment: "" },
+        {
+          color: "",
+          sizes: ["M"],
+          customSizeInput: "",
+          sku: "",
+          stock: "1",
+          priceAdjustment: "",
+        },
       ]);
       setImages([{ s3Url: "", altText: "", isPrimary: true }]);
       await loadAdminData();
@@ -845,52 +977,118 @@ export default function AdminPage() {
     }
   };
 
+  const toggleNewVariantSize = (sz: string) => {
+    const key = normalizeSizeKey(sz);
+    setNewVariant((prev) => {
+      const exists = prev.sizes.some((s) => normalizeSizeKey(s) === key);
+      return {
+        ...prev,
+        sizes: exists
+          ? prev.sizes.filter((s) => normalizeSizeKey(s) !== key)
+          : [...prev.sizes, sz],
+      };
+    });
+  };
+
+  const addCustomSizeToNewVariant = () => {
+    const custom = newVariant.customSizeInput.trim();
+    if (!custom) return;
+    const key = normalizeSizeKey(custom);
+    setNewVariant((prev) => ({
+      ...prev,
+      sizes: prev.sizes.some((s) => normalizeSizeKey(s) === key)
+        ? prev.sizes
+        : [...prev.sizes, custom],
+      customSizeInput: "",
+    }));
+  };
+
   const handleAddVariantToProduct = async (productId: string) => {
     setStatusMsg(null);
+    const parsedStock = parseInt(newVariant.stock, 10);
     if (
       !newVariant.color.trim() ||
-      !newVariant.size.trim() ||
-      newVariant.sku.trim().length < 3
+      newVariant.sizes.length === 0 ||
+      newVariant.sku.trim().length < 3 ||
+      Number.isNaN(parsedStock) ||
+      parsedStock < 0
     ) {
       notifyStatus(
-        "Color, size, and SKU (min 3 chars) are required.",
+        "Color, at least one size, SKU (min 3 chars), and non-negative stock are required.",
         "warning",
       );
       return;
     }
 
-    try {
-      const res = await fetch(`/api/products/${productId}/variants`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          color: newVariant.color.trim(),
-          size: newVariant.size.trim(),
-          sku: newVariant.sku.trim(),
-          stock: Math.max(0, parseInt(newVariant.stock, 10) || 0),
-          priceAdjustment:
-            newVariant.priceAdjustment.trim() !== ""
-              ? Number(newVariant.priceAdjustment)
-              : null,
-        }),
-      });
+    const adj =
+      newVariant.priceAdjustment.trim() !== ""
+        ? Number(newVariant.priceAdjustment)
+        : null;
+    if (adj !== null && Number.isNaN(adj)) {
+      notifyStatus("Price adjustment must be a valid number.", "warning");
+      return;
+    }
 
-      if (!res.ok) {
-        const data = (await res.json()) as { error?: string };
-        notifyStatus(data.error || "Failed to add variant.", "error");
-        return;
+    try {
+      const createdSizes: string[] = [];
+      const failedMsgs: string[] = [];
+
+      for (const sz of newVariant.sizes) {
+        const sku = buildSkuForSize(
+          newVariant.sku,
+          sz,
+          newVariant.sizes.length,
+        );
+        const res = await fetch(`/api/products/${productId}/variants`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            color: newVariant.color.trim(),
+            size: sz.trim(),
+            sku,
+            stock: parsedStock,
+            priceAdjustment: adj,
+          }),
+        });
+
+        if (!res.ok) {
+          const data = (await res.json()) as { error?: string };
+          failedMsgs.push(`${sz} (${sku}): ${data.error || "Failed"}`);
+        } else {
+          createdSizes.push(sz);
+        }
+      }
+
+      if (createdSizes.length > 0) {
+        await loadAdminData();
+      }
+
+      if (failedMsgs.length > 0) {
+        notifyStatus(
+          createdSizes.length > 0
+            ? `Added ${createdSizes.join(", ")}. Failed: ${failedMsgs.join("; ")}`
+            : `Failed to add variants: ${failedMsgs.join("; ")}`,
+          createdSizes.length > 0 ? "warning" : "error",
+        );
+        if (createdSizes.length === 0) return;
+      } else {
+        notifyStatus(
+          createdSizes.length === 1
+            ? `Variant (${createdSizes[0]}) added.`
+            : `Added ${createdSizes.length} size variants (${createdSizes.join(", ")}).`,
+          "success",
+        );
       }
 
       setAddingVariantForProductId(null);
       setNewVariant({
         color: "",
-        size: "",
+        sizes: [],
+        customSizeInput: "",
         sku: "",
         stock: "1",
         priceAdjustment: "",
       });
-      notifyStatus("Variant added.", "success");
-      await loadAdminData();
     } catch {
       notifyStatus("Network error adding variant.", "error");
     }
@@ -1556,7 +1754,13 @@ export default function AdminPage() {
                 </div>
 
                 {variants.map((v, idx) => {
-                  const isStandardSize = STANDARD_SIZES.includes(v.size);
+                  const customSelected = v.sizes.filter(
+                    (s) =>
+                      !STANDARD_SIZES.some(
+                        (std) => normalizeSizeKey(std) === normalizeSizeKey(s),
+                      ),
+                  );
+                  const allRowPills = [...STANDARD_SIZES, ...customSelected];
                   return (
                     <div key={idx} className={styles.variantRow}>
                       <div className={styles.field}>
@@ -1581,60 +1785,31 @@ export default function AdminPage() {
 
                       <div className={styles.field}>
                         <label className={styles.fieldLabel}>
-                          Size<span className={styles.req}>*</span>
-                        </label>
-                        <select
-                          required={isStandardSize}
-                          className={`${styles.select} ${prodErrors[`variant_size_${idx}`] ? styles.inputError : ""}`}
-                          value={isStandardSize ? v.size : "__CUSTOM__"}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            updateVariantRow(
-                              idx,
-                              "size",
-                              val === "__CUSTOM__" ? "" : val,
-                            );
-                          }}
-                        >
-                          {STANDARD_SIZES.map((sz) => (
-                            <option key={sz} value={sz}>
-                              {sz}
-                            </option>
-                          ))}
-                          <option value="__CUSTOM__">Custom...</option>
-                        </select>
-                        {!isStandardSize && (
-                          <input
-                            required
-                            placeholder="Enter size (e.g. 48)"
-                            className={`${styles.input} ${prodErrors[`variant_size_${idx}`] ? styles.inputError : ""}`}
-                            value={v.size}
-                            onChange={(e) =>
-                              updateVariantRow(idx, "size", e.target.value)
-                            }
-                          />
-                        )}
-                        {prodErrors[`variant_size_${idx}`] && (
-                          <span className={styles.fieldError}>
-                            {prodErrors[`variant_size_${idx}`]}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className={styles.field}>
-                        <label className={styles.fieldLabel}>
-                          SKU<span className={styles.req}>*</span>
+                          SKU {v.sizes.length > 1 ? "Prefix" : ""}
+                          <span className={styles.req}>*</span>
                         </label>
                         <input
                           required
                           minLength={3}
-                          placeholder="SHR-VEL-MAR-M"
+                          placeholder="SHR-VEL-MAR"
                           className={`${styles.input} ${prodErrors[`variant_sku_${idx}`] ? styles.inputError : ""}`}
                           value={v.sku}
                           onChange={(e) =>
                             updateVariantRow(idx, "sku", e.target.value)
                           }
                         />
+                        {v.sizes.length > 1 && v.sku.trim().length >= 3 && (
+                          <span className={styles.hint}>
+                            Creates {v.sizes.length} SKUs:{" "}
+                            {v.sizes
+                              .slice(0, 3)
+                              .map((sz) =>
+                                buildSkuForSize(v.sku, sz, v.sizes.length),
+                              )
+                              .join(", ")}
+                            {v.sizes.length > 3 ? "…" : ""}
+                          </span>
+                        )}
                         {prodErrors[`variant_sku_${idx}`] && (
                           <span className={styles.fieldError}>
                             {prodErrors[`variant_sku_${idx}`]}
@@ -1644,7 +1819,7 @@ export default function AdminPage() {
 
                       <div className={styles.field}>
                         <label className={styles.fieldLabel}>
-                          Stock<span className={styles.req}>*</span>
+                          Stock / Size<span className={styles.req}>*</span>
                         </label>
                         <input
                           required
@@ -1698,6 +1873,99 @@ export default function AdminPage() {
                           Remove
                         </button>
                       )}
+
+                      <div className={styles.variantSizesFull}>
+                        <div className={styles.sizeHeaderRow}>
+                          <label className={styles.fieldLabel}>
+                            Available Sizes (Multi-Select)
+                            <span className={styles.req}>*</span>{" "}
+                            <span className={styles.hint}>
+                              ({v.sizes.length} selected)
+                            </span>
+                          </label>
+                          <div className={styles.sizeQuickActions}>
+                            <button
+                              type="button"
+                              className={styles.sizeQuickBtn}
+                              onClick={() =>
+                                setVariantRowSizes(idx, [...LETTER_SIZES])
+                              }
+                            >
+                              S–XXL
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.sizeQuickBtn}
+                              onClick={() =>
+                                setVariantRowSizes(idx, [...NUMERIC_SIZES])
+                              }
+                            >
+                              36–46
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.sizeQuickBtn}
+                              onClick={() => setVariantRowSizes(idx, [])}
+                            >
+                              Clear
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className={styles.sizePillRow}>
+                          {allRowPills.map((sz) => {
+                            const active = v.sizes.some(
+                              (s) =>
+                                normalizeSizeKey(s) === normalizeSizeKey(sz),
+                            );
+                            return (
+                              <button
+                                key={sz}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => toggleVariantRowSize(idx, sz)}
+                                className={`${styles.sizePill} ${active ? styles.sizePillActive : ""}`}
+                              >
+                                {sz}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className={styles.customSizeRow}>
+                          <input
+                            placeholder="Custom size (e.g. 48)"
+                            className={styles.input}
+                            value={v.customSizeInput}
+                            onChange={(e) =>
+                              updateVariantRow(
+                                idx,
+                                "customSizeInput",
+                                e.target.value,
+                              )
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                addCustomSizeToVariantRow(idx);
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className={styles.btnOutline}
+                            onClick={() => addCustomSizeToVariantRow(idx)}
+                          >
+                            + Add
+                          </button>
+                        </div>
+
+                        {prodErrors[`variant_size_${idx}`] && (
+                          <span className={styles.fieldError}>
+                            {prodErrors[`variant_size_${idx}`]}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -2188,107 +2456,171 @@ export default function AdminPage() {
                         ))}
 
                         {addingVariantForProductId === p.id ? (
-                          <div
-                            style={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              gap: "6px",
-                              marginTop: "6px",
-                            }}
-                          >
-                            <input
-                              placeholder="Color*"
-                              value={newVariant.color}
-                              onChange={(e) =>
-                                setNewVariant({
-                                  ...newVariant,
-                                  color: e.target.value,
-                                })
-                              }
+                          <div className={styles.inlineAddVariantBox}>
+                            <div
                               style={{
-                                width: "90px",
-                                padding: "3px 6px",
-                                border: "1px solid #d9c8b7",
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "6px",
                               }}
-                            />
-                            <input
-                              placeholder="Size*"
-                              value={newVariant.size}
-                              onChange={(e) =>
-                                setNewVariant({
-                                  ...newVariant,
-                                  size: e.target.value,
-                                })
-                              }
-                              style={{
-                                width: "70px",
-                                padding: "3px 6px",
-                                border: "1px solid #d9c8b7",
-                              }}
-                            />
-                            <input
-                              placeholder="SKU*"
-                              value={newVariant.sku}
-                              onChange={(e) =>
-                                setNewVariant({
-                                  ...newVariant,
-                                  sku: e.target.value,
-                                })
-                              }
-                              style={{
-                                width: "110px",
-                                padding: "3px 6px",
-                                border: "1px solid #d9c8b7",
-                              }}
-                            />
-                            <input
-                              type="number"
-                              min="0"
-                              placeholder="Stock*"
-                              value={newVariant.stock}
-                              onChange={(e) =>
-                                setNewVariant({
-                                  ...newVariant,
-                                  stock: e.target.value,
-                                })
-                              }
-                              style={{
-                                width: "60px",
-                                padding: "3px 6px",
-                                border: "1px solid #d9c8b7",
-                              }}
-                            />
-                            <input
-                              type="number"
-                              step="0.01"
-                              placeholder="+Adj"
-                              value={newVariant.priceAdjustment}
-                              onChange={(e) =>
-                                setNewVariant({
-                                  ...newVariant,
-                                  priceAdjustment: e.target.value,
-                                })
-                              }
-                              style={{
-                                width: "70px",
-                                padding: "3px 6px",
-                                border: "1px solid #d9c8b7",
-                              }}
-                            />
-                            <button
-                              type="button"
-                              className={styles.btnOutline}
-                              onClick={() => handleAddVariantToProduct(p.id)}
                             >
-                              Add
-                            </button>
-                            <button
-                              type="button"
-                              className={styles.btnOutline}
-                              onClick={() => setAddingVariantForProductId(null)}
+                              <input
+                                placeholder="Color*"
+                                value={newVariant.color}
+                                onChange={(e) =>
+                                  setNewVariant({
+                                    ...newVariant,
+                                    color: e.target.value,
+                                  })
+                                }
+                                style={{
+                                  width: "110px",
+                                  padding: "4px 6px",
+                                  border: "1px solid #d9c8b7",
+                                }}
+                              />
+                              <input
+                                placeholder={
+                                  newVariant.sizes.length > 1
+                                    ? "SKU Prefix*"
+                                    : "SKU*"
+                                }
+                                value={newVariant.sku}
+                                onChange={(e) =>
+                                  setNewVariant({
+                                    ...newVariant,
+                                    sku: e.target.value,
+                                  })
+                                }
+                                style={{
+                                  width: "120px",
+                                  padding: "4px 6px",
+                                  border: "1px solid #d9c8b7",
+                                }}
+                              />
+                              <input
+                                type="number"
+                                min="0"
+                                placeholder="Stock*"
+                                value={newVariant.stock}
+                                onChange={(e) =>
+                                  setNewVariant({
+                                    ...newVariant,
+                                    stock: e.target.value,
+                                  })
+                                }
+                                style={{
+                                  width: "64px",
+                                  padding: "4px 6px",
+                                  border: "1px solid #d9c8b7",
+                                }}
+                              />
+                              <input
+                                type="number"
+                                step="0.01"
+                                placeholder="+Adj"
+                                value={newVariant.priceAdjustment}
+                                onChange={(e) =>
+                                  setNewVariant({
+                                    ...newVariant,
+                                    priceAdjustment: e.target.value,
+                                  })
+                                }
+                                style={{
+                                  width: "70px",
+                                  padding: "4px 6px",
+                                  border: "1px solid #d9c8b7",
+                                }}
+                              />
+                            </div>
+
+                            <div className={styles.sizePillRow}>
+                              {[
+                                ...STANDARD_SIZES,
+                                ...newVariant.sizes.filter(
+                                  (s) =>
+                                    !STANDARD_SIZES.some(
+                                      (std) =>
+                                        normalizeSizeKey(std) ===
+                                        normalizeSizeKey(s),
+                                    ),
+                                ),
+                              ].map((sz) => {
+                                const active = newVariant.sizes.some(
+                                  (s) =>
+                                    normalizeSizeKey(s) ===
+                                    normalizeSizeKey(sz),
+                                );
+                                return (
+                                  <button
+                                    key={sz}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => toggleNewVariantSize(sz)}
+                                    className={`${styles.sizePill} ${active ? styles.sizePillActive : ""}`}
+                                  >
+                                    {sz}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "6px",
+                                alignItems: "center",
+                              }}
                             >
-                              Cancel
-                            </button>
+                              <input
+                                placeholder="Custom size"
+                                value={newVariant.customSizeInput}
+                                onChange={(e) =>
+                                  setNewVariant({
+                                    ...newVariant,
+                                    customSizeInput: e.target.value,
+                                  })
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    addCustomSizeToNewVariant();
+                                  }
+                                }}
+                                style={{
+                                  width: "110px",
+                                  padding: "4px 6px",
+                                  border: "1px solid #d9c8b7",
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className={styles.btnOutline}
+                                onClick={addCustomSizeToNewVariant}
+                              >
+                                + Custom
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.btn}
+                                onClick={() => handleAddVariantToProduct(p.id)}
+                              >
+                                Add
+                                {newVariant.sizes.length > 1
+                                  ? ` (${newVariant.sizes.length})`
+                                  : ""}
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.btnOutline}
+                                onClick={() =>
+                                  setAddingVariantForProductId(null)
+                                }
+                              >
+                                Cancel
+                              </button>
+                            </div>
                           </div>
                         ) : (
                           <button
@@ -2298,14 +2630,15 @@ export default function AdminPage() {
                               setAddingVariantForProductId(p.id);
                               setNewVariant({
                                 color: p.variants[0]?.color || "",
-                                size: "",
+                                sizes: [],
+                                customSizeInput: "",
                                 sku: "",
                                 stock: "1",
                                 priceAdjustment: "",
                               });
                             }}
                           >
-                            + Add Variant
+                            + Add Variant(s)
                           </button>
                         )}
                       </td>
@@ -3172,6 +3505,184 @@ export default function AdminPage() {
                   : `Send Broadcast to All Active Subscribers (${subscriberCount})`}
               </button>
             </form>
+          </section>
+
+          <section className={styles.panel}>
+            <div className={styles.sectionHeader}>
+              <div>
+                <h2 style={{ marginBottom: "4px" }}>
+                  Manage Subscribers ({subscribers.length})
+                </h2>
+                <span className={styles.hint}>
+                  Active: {subscriberCount} · WhatsApp:{" "}
+                  {
+                    subscribers.filter((s) => s.isActive && s.whatsappOptIn)
+                      .length
+                  }{" "}
+                  · SMS:{" "}
+                  {subscribers.filter((s) => s.isActive && s.smsOptIn).length}
+                </span>
+              </div>
+            </div>
+
+            <div className={styles.msgToolbar}>
+              <div className={styles.msgFilters}>
+                {(
+                  [
+                    { key: "ALL", label: `All (${subscribers.length})` },
+                    { key: "ACTIVE", label: `Active (${subscriberCount})` },
+                    { key: "WHATSAPP", label: "WhatsApp" },
+                    { key: "SMS", label: "SMS" },
+                    {
+                      key: "INACTIVE",
+                      label: `Inactive (${subscribers.length - subscriberCount})`,
+                    },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setManageSubFilter(f.key)}
+                    className={`${styles.tab} ${
+                      manageSubFilter === f.key ? styles.tabActive : ""
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                placeholder="Search name or phone..."
+                className={styles.input}
+                style={{ maxWidth: "260px" }}
+                value={manageSubSearch}
+                onChange={(e) => setManageSubSearch(e.target.value)}
+              />
+            </div>
+
+            {(() => {
+              const q = manageSubSearch.trim().toLowerCase();
+              const filteredSubs = subscribers.filter((s) => {
+                const matchesFilter =
+                  manageSubFilter === "ALL" ||
+                  (manageSubFilter === "ACTIVE" && s.isActive) ||
+                  (manageSubFilter === "WHATSAPP" && s.whatsappOptIn) ||
+                  (manageSubFilter === "SMS" && s.smsOptIn) ||
+                  (manageSubFilter === "INACTIVE" && !s.isActive);
+                const matchesSearch =
+                  !q ||
+                  (s.name || "").toLowerCase().includes(q) ||
+                  s.phone.toLowerCase().includes(q);
+                return matchesFilter && matchesSearch;
+              });
+
+              if (filteredSubs.length === 0) {
+                return (
+                  <p className={styles.hint}>
+                    No subscribers match this filter.
+                  </p>
+                );
+              }
+
+              return (
+                <div className={styles.tableWrap}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Subscriber</th>
+                        <th>WhatsApp</th>
+                        <th>SMS</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredSubs.map((sub) => {
+                        const busy = busySubscriberId === sub.id;
+                        return (
+                          <tr key={sub.id}>
+                            <td>
+                              <strong>{sub.name || "Unnamed"}</strong>
+                              <div className={styles.hint}>{sub.phone}</div>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  handleToggleSubscriberField(
+                                    sub,
+                                    "whatsappOptIn",
+                                  )
+                                }
+                                className={
+                                  sub.whatsappOptIn
+                                    ? styles.btn
+                                    : styles.btnOutline
+                                }
+                                style={{
+                                  padding: "5px 10px",
+                                  fontSize: "10px",
+                                }}
+                              >
+                                {sub.whatsappOptIn ? "Opted In" : "Off"}
+                              </button>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  handleToggleSubscriberField(sub, "smsOptIn")
+                                }
+                                className={
+                                  sub.smsOptIn ? styles.btn : styles.btnOutline
+                                }
+                                style={{
+                                  padding: "5px 10px",
+                                  fontSize: "10px",
+                                }}
+                              >
+                                {sub.smsOptIn ? "Opted In" : "Off"}
+                              </button>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  handleToggleSubscriberField(sub, "isActive")
+                                }
+                                className={
+                                  sub.isActive ? styles.btn : styles.btnOutline
+                                }
+                                style={{
+                                  padding: "5px 10px",
+                                  fontSize: "10px",
+                                }}
+                              >
+                                {sub.isActive ? "Active" : "Paused"}
+                              </button>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                className={styles.btnDanger}
+                                onClick={() => handleDeleteSubscriber(sub)}
+                              >
+                                {busy ? "..." : "Delete"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })()}
           </section>
 
           <section className={styles.panel}>

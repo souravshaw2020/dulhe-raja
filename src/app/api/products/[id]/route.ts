@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth";
 
@@ -30,7 +31,7 @@ export async function GET(
     const product = await prisma.product.findUnique({
       where: { id },
       include: {
-        images: true,
+        images: { orderBy: { isPrimary: "desc" } },
         variants: true,
       },
     });
@@ -80,13 +81,19 @@ export async function PATCH(
       where: { id },
       data: updateData,
       include: {
-        images: true,
+        images: { orderBy: { isPrimary: "desc" } },
         variants: true,
       },
     });
 
     return NextResponse.json(updatedProduct);
-  } catch (error) {
+  } catch (error: unknown) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return NextResponse.json({ error: "Product not found" }, { status: 404 });
+    }
     console.error("Error updating product:", error);
     return NextResponse.json(
       { error: "Failed to update product" },
@@ -113,7 +120,24 @@ export async function DELETE(
     });
 
     return NextResponse.json({ message: "Product deleted successfully" });
-  } catch (error) {
+  } catch (error: unknown) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === "P2025") {
+        return NextResponse.json(
+          { error: "Product not found" },
+          { status: 404 },
+        );
+      }
+      if (error.code === "P2003") {
+        return NextResponse.json(
+          {
+            error:
+              "Cannot delete this product because it is referenced by existing orders.",
+          },
+          { status: 409 },
+        );
+      }
+    }
     console.error("Error deleting product:", error);
     return NextResponse.json(
       { error: "Failed to delete product" },

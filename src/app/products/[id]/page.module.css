@@ -77,6 +77,7 @@
   display: flex;
   align-items: baseline;
   gap: 14px;
+  flex-wrap: wrap;
 }
 
 .price {
@@ -96,13 +97,26 @@
   color: #5f4b40;
 }
 
+.selectorHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
 .label {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: #5f4b40;
-  margin-bottom: 8px;
+  font-weight: 600;
   display: block;
+}
+
+.selectedValue {
+  font-size: 12px;
+  color: #7b665b;
 }
 
 .variantGrid {
@@ -115,13 +129,83 @@
   padding: 9px 14px;
   border: 1px solid #d9c8b7;
   background: #ffffff;
+  color: #261b19;
   font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.variantBtn:hover {
+  border-color: var(--site-primary);
 }
 
 .variantActive {
   border-color: var(--site-primary);
   background: var(--site-primary);
   color: #ffffff;
+}
+
+.colorMuted {
+  opacity: 0.65;
+}
+
+.sizeGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sizeBtn {
+  position: relative;
+  min-width: 52px;
+  padding: 9px 14px;
+  border: 1px solid #d9c8b7;
+  background: #ffffff;
+  color: #261b19;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.sizeBtn:hover:not(:disabled) {
+  border-color: var(--site-primary);
+}
+
+.sizeActive {
+  border-color: var(--site-primary);
+  background: var(--site-primary);
+  color: #ffffff;
+}
+
+.sizeUnavailable {
+  background: #f5f0ea;
+  border-color: #e4d8cb;
+  color: #a49488;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.sizeUnavailable::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 0.8px),
+    #bfa99a calc(50% - 0.8px),
+    #bfa99a calc(50% + 0.8px),
+    transparent calc(50% + 0.8px)
+  );
+  pointer-events: none;
 }
 
 .qtyRow {
@@ -136,6 +220,12 @@
   border: 1px solid #d9c8b7;
   background: #ffffff;
   text-align: center;
+}
+
+.qtyInput:disabled {
+  background: #f5f0ea;
+  color: #a49488;
+  cursor: not-allowed;
 }
 
 .addBtn {

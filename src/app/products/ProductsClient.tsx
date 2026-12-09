@@ -44,10 +44,14 @@ export default function ProductsClient() {
   const initialDiscount =
     searchParams.get("minDiscount") ||
     (searchParams.get("discounted") === "true" ? "any" : "");
+  const initialSizes = (searchParams.get("size") || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   const [category, setCategory] = useState(initialCategory);
   const [query, setQuery] = useState("");
-  const [size, setSize] = useState("");
+  const [selectedSizes, setSelectedSizes] = useState<string[]>(initialSizes);
   const [color, setColor] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
@@ -97,6 +101,11 @@ export default function ProductsClient() {
       searchParams.get("minDiscount") ||
       (searchParams.get("discounted") === "true" ? "any" : "");
     setDiscountFilter(urlDisc);
+    const urlSizes = (searchParams.get("size") || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setSelectedSizes(urlSizes);
     setPage(1);
   }, [searchParams]);
 
@@ -109,6 +118,8 @@ export default function ProductsClient() {
       .catch(() => undefined);
   }, []);
 
+  const selectedSizesKey = selectedSizes.join(",");
+
   useEffect(() => {
     const controller = new AbortController();
     const loadProducts = async () => {
@@ -116,7 +127,7 @@ export default function ProductsClient() {
       const params = new URLSearchParams();
       if (query.trim()) params.set("q", query.trim());
       if (category) params.set("category", category);
-      if (size) params.set("size", size);
+      if (selectedSizesKey) params.set("size", selectedSizesKey);
       if (color) params.set("color", color);
       if (minPrice) params.set("minPrice", minPrice);
       if (maxPrice) params.set("maxPrice", maxPrice);
@@ -153,7 +164,7 @@ export default function ProductsClient() {
   }, [
     query,
     category,
-    size,
+    selectedSizesKey,
     color,
     minPrice,
     maxPrice,
@@ -163,10 +174,17 @@ export default function ProductsClient() {
     page,
   ]);
 
+  const toggleSizeFilter = (sz: string) => {
+    setSelectedSizes((prev) =>
+      prev.includes(sz) ? prev.filter((item) => item !== sz) : [...prev, sz],
+    );
+    setPage(1);
+  };
+
   const resetFilters = () => {
     setCategory("");
     setQuery("");
-    setSize("");
+    setSelectedSizes([]);
     setColor("");
     setMinPrice("");
     setMaxPrice("");
@@ -269,21 +287,25 @@ export default function ProductsClient() {
 
           {meta.sizes.length > 0 && (
             <div className={styles.filterGroup}>
-              <h3>Size</h3>
+              <h3>
+                Size
+                {selectedSizes.length > 0 ? ` (${selectedSizes.length})` : ""}
+              </h3>
               <div className={styles.pillList}>
-                {meta.sizes.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    className={`${styles.pill} ${size === s ? styles.pillActive : ""}`}
-                    onClick={() => {
-                      setSize(size === s ? "" : s);
-                      setPage(1);
-                    }}
-                  >
-                    {s}
-                  </button>
-                ))}
+                {meta.sizes.map((s) => {
+                  const active = selectedSizes.includes(s);
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={active}
+                      className={`${styles.pill} ${active ? styles.pillActive : ""}`}
+                      onClick={() => toggleSizeFilter(s)}
+                    >
+                      {s}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}

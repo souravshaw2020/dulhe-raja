@@ -175,9 +175,12 @@
 
 .variantRow {
   display: grid;
-  grid-template-columns: 1.2fr 0.9fr 1.2fr 0.7fr 1fr auto;
-  gap: 8px;
-  margin-bottom: 10px;
+  grid-template-columns: 1.2fr 1.2fr 0.7fr 1fr auto;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid #efe6da;
+  background: #fcfaf7;
   align-items: start;
 }
 
@@ -523,4 +526,87 @@
 
 .contactItem:hover {
   background: #fbf6ee;
+}
+.variantSizesFull {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sizeHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sizeQuickActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sizeQuickBtn {
+  background: transparent;
+  border: 1px solid #d9c8b7;
+  color: #5f4b40;
+  padding: 2px 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.sizeQuickBtn:hover {
+  border-color: var(--site-primary);
+  color: var(--site-primary);
+}
+
+.sizePillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sizePill {
+  padding: 5px 11px;
+  border: 1px solid #d9c8b7;
+  background: #ffffff;
+  color: #4a3a31;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.sizePill:hover {
+  border-color: var(--site-primary);
+}
+
+.sizePillActive {
+  background: var(--site-primary);
+  border-color: var(--site-primary);
+  color: #ffffff;
+}
+
+.customSizeRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 260px;
+}
+
+.inlineAddVariantBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid #e7daca;
+  background: #fcfaf7;
 }

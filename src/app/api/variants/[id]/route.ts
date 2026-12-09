@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth";
 
@@ -13,13 +14,13 @@ const updateVariantSchema = z.object({
 // PATCH /api/variants/[id]
 export async function PATCH(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const session = await getAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  
+
   try {
     const { id } = await params;
     const body = await request.json();
@@ -28,7 +29,7 @@ export async function PATCH(
     if (!parseResult.success) {
       return NextResponse.json(
         { error: "Invalid variant data", details: parseResult.error.format() },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -38,22 +39,31 @@ export async function PATCH(
     });
 
     return NextResponse.json(updatedVariant);
-  } catch (error) {
+  } catch (error: unknown) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return NextResponse.json({ error: "Variant not found" }, { status: 404 });
+    }
     console.error("Error updating variant:", error);
-    return NextResponse.json({ error: "Failed to update variant" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to update variant" },
+      { status: 500 },
+    );
   }
 }
 
 // DELETE /api/variants/[id]
 export async function DELETE(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const session = await getAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  
+
   try {
     const { id } = await params;
 
@@ -62,8 +72,17 @@ export async function DELETE(
     });
 
     return NextResponse.json({ message: "Variant removed successfully" });
-  } catch (error) {
+  } catch (error: unknown) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return NextResponse.json({ error: "Variant not found" }, { status: 404 });
+    }
     console.error("Error deleting variant:", error);
-    return NextResponse.json({ error: "Failed to delete variant" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to delete variant" },
+      { status: 500 },
+    );
   }
 }

@@ -27,6 +27,7 @@ async function ProductContent({ params }: { params: Promise<{ id: string }> }) {
     category: product.category,
     fabricType: product.fabricType,
     basePrice: Number(product.basePrice),
+    discountPercent: product.discountPercent ?? null,
     allowsCustomTailoring: product.allowsCustomTailoring,
     images: product.images.map((img: ProductImage) => ({
       id: img.id,

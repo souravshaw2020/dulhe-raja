@@ -89,12 +89,21 @@ export async function POST(request: Request) {
       },
       include: {
         variants: true,
-        images: true,
+        images: { orderBy: { isPrimary: "desc" } },
       },
     });
 
     return NextResponse.json(newProduct, { status: 201 });
-  } catch (error) {
+  } catch (error: unknown) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return NextResponse.json(
+        { error: "One or more SKUs already exist. Please use unique SKUs." },
+        { status: 409 },
+      );
+    }
     console.error("Error creating product:", error);
     return NextResponse.json(
       { error: "Failed to save the product to the catalog" },
@@ -115,7 +124,11 @@ export async function GET(request: Request) {
   const minPriceParam = searchParams.get("minPrice");
   const maxPriceParam = searchParams.get("maxPrice");
   const sortParam = searchParams.get("sort");
-  const sizeParam = searchParams.get("size");
+  const rawSizes = searchParams
+    .getAll("size")
+    .flatMap((val) => val.split(","))
+    .map((s) => s.trim())
+    .filter(Boolean);
   const colorParam = searchParams.get("color");
   const inStockOnly = searchParams.get("inStock") === "true";
   const discountedOnly = searchParams.get("discounted") === "true";
@@ -171,11 +184,19 @@ export async function GET(request: Request) {
     whereClause.discountPercent = { gt: 0 };
   }
 
-  // Apply Relational Filters (Size, Color, Stock)
-  if (sizeParam || colorParam || inStockOnly) {
+  // Apply Relational Filters (Multi-Size, Color, Stock)
+  if (rawSizes.length > 0 || colorParam || inStockOnly) {
     whereClause.variants = {
       some: {
-        ...(sizeParam && { size: { equals: sizeParam, mode: "insensitive" } }),
+        ...(rawSizes.length === 1
+          ? { size: { equals: rawSizes[0], mode: "insensitive" } }
+          : rawSizes.length > 1
+            ? {
+                OR: rawSizes.map((s) => ({
+                  size: { equals: s, mode: "insensitive" },
+                })),
+              }
+            : {}),
         ...(colorParam && {
           color: { equals: colorParam, mode: "insensitive" },
         }),
@@ -201,7 +222,10 @@ export async function GET(request: Request) {
         orderBy: orderByClause,
         skip,
         take: safeLimit,
-        include: { variants: true, images: true },
+        include: {
+          variants: true,
+          images: { orderBy: { isPrimary: "desc" } },
+        },
       }),
       prisma.product.count({ where: whereClause }),
     ]);
