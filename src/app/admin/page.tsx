@@ -1591,7 +1591,7 @@ export default function AdminPage() {
                 <input
                   required
                   list="fabric-suggestions"
-                  placeholder="e.g. Velvet, Raw Silk"
+                  placeholder="e.g. Velvet, Raw Silk, Art Silk"
                   className={`${styles.input} ${prodErrors.fabricType ? styles.inputError : ""}`}
                   value={newProd.fabricType}
                   onChange={(e) =>
@@ -1606,6 +1606,7 @@ export default function AdminPage() {
                 <datalist id="fabric-suggestions">
                   <option value="Velvet" />
                   <option value="Raw Silk" />
+                  <option value="Art Silk" />
                   <option value="Brocade" />
                   <option value="Jacquard Silk" />
                   <option value="Cotton Silk" />
@@ -2143,6 +2144,8 @@ export default function AdminPage() {
                   </label>
                   <input
                     required
+                    list="fabric-suggestions"
+                    placeholder="e.g. Velvet, Raw Silk, Art Silk"
                     className={`${styles.input} ${editErrors.fabricType ? styles.inputError : ""}`}
                     value={editProd.fabricType}
                     onChange={(e) =>
@@ -2285,113 +2288,293 @@ export default function AdminPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {products.map((p) => (
-                    <tr key={p.id}>
-                      <td>
-                        <strong>{p.name}</strong>
-                        <div style={{ fontSize: "11px", color: "#7b665b" }}>
-                          {p.fabricType} ·{" "}
-                          {p.allowsCustomTailoring
-                            ? "Custom Tailoring"
-                            : "Ready-to-Wear"}
-                        </div>
-                      </td>
-                      <td>{p.category.replace("_", " ")}</td>
-                      <td>
-                        {p.discountPercent && p.discountPercent > 0 ? (
-                          <div>
-                            <div style={{ fontWeight: 600 }}>
-                              {formatINR(
-                                Number(p.basePrice) *
-                                  (1 - p.discountPercent / 100),
-                              )}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: "11px",
-                                color: "#7b665b",
-                                display: "flex",
-                                gap: "6px",
-                                alignItems: "center",
-                              }}
-                            >
-                              <span style={{ textDecoration: "line-through" }}>
-                                {formatINR(p.basePrice)}
-                              </span>
-                              <span
-                                style={{
-                                  color: "#1f6f43",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                {p.discountPercent}% OFF
-                              </span>
-                            </div>
-                          </div>
-                        ) : (
-                          formatINR(p.basePrice)
-                        )}
-                      </td>
-                      <td>
-                        {p.variants.map((v) => (
+                  {products.map((p) => {
+                    const primaryImg =
+                      p.images.find((img) => img.isPrimary) ?? p.images[0];
+                    return (
+                      <tr key={p.id}>
+                        <td>
                           <div
-                            key={v.id}
                             style={{
                               display: "flex",
-                              flexWrap: "wrap",
-                              gap: "6px",
                               alignItems: "center",
-                              marginBottom: "8px",
-                              paddingBottom: "6px",
-                              borderBottom: "1px dashed #efe6da",
+                              gap: "12px",
+                              minWidth: "220px",
                             }}
                           >
-                            {editingVariantId === v.id ? (
-                              <>
+                            <Link
+                              href={`/products/${p.id}`}
+                              target="_blank"
+                              title={`View ${p.name}`}
+                              style={{
+                                width: "52px",
+                                height: "64px",
+                                flexShrink: 0,
+                                border: "1px solid #e7daca",
+                                background: "#f4eadf",
+                                overflow: "hidden",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                              }}
+                            >
+                              {primaryImg?.s3Url ? (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={primaryImg.s3Url}
+                                  alt={primaryImg.altText || p.name}
+                                  loading="lazy"
+                                  style={{
+                                    width: "100%",
+                                    height: "100%",
+                                    objectFit: "cover",
+                                    display: "block",
+                                  }}
+                                />
+                              ) : (
+                                <span
+                                  style={{
+                                    fontSize: "10px",
+                                    color: "#9a8679",
+                                    textAlign: "center",
+                                    lineHeight: 1.2,
+                                  }}
+                                >
+                                  No img
+                                </span>
+                              )}
+                            </Link>
+                            <div style={{ minWidth: 0 }}>
+                              <strong>{p.name}</strong>
+                              <div
+                                style={{ fontSize: "11px", color: "#7b665b" }}
+                              >
+                                {p.fabricType} ·{" "}
+                                {p.allowsCustomTailoring
+                                  ? "Custom Tailoring"
+                                  : "Ready-to-Wear"}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>{p.category.replace("_", " ")}</td>
+                        <td>
+                          {p.discountPercent && p.discountPercent > 0 ? (
+                            <div>
+                              <div style={{ fontWeight: 600 }}>
+                                {formatINR(
+                                  Number(p.basePrice) *
+                                    (1 - p.discountPercent / 100),
+                                )}
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: "11px",
+                                  color: "#7b665b",
+                                  display: "flex",
+                                  gap: "6px",
+                                  alignItems: "center",
+                                }}
+                              >
+                                <span
+                                  style={{ textDecoration: "line-through" }}
+                                >
+                                  {formatINR(p.basePrice)}
+                                </span>
+                                <span
+                                  style={{
+                                    color: "#1f6f43",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {p.discountPercent}% OFF
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            formatINR(p.basePrice)
+                          )}
+                        </td>
+                        <td>
+                          {p.variants.map((v) => (
+                            <div
+                              key={v.id}
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "6px",
+                                alignItems: "center",
+                                marginBottom: "8px",
+                                paddingBottom: "6px",
+                                borderBottom: "1px dashed #efe6da",
+                              }}
+                            >
+                              {editingVariantId === v.id ? (
+                                <>
+                                  <input
+                                    placeholder="Color"
+                                    value={editVariant.color}
+                                    onChange={(e) =>
+                                      setEditVariant({
+                                        ...editVariant,
+                                        color: e.target.value,
+                                      })
+                                    }
+                                    style={{
+                                      width: "100px",
+                                      padding: "3px 6px",
+                                      border: "1px solid #d9c8b7",
+                                    }}
+                                  />
+                                  <input
+                                    placeholder="Size"
+                                    value={editVariant.size}
+                                    onChange={(e) =>
+                                      setEditVariant({
+                                        ...editVariant,
+                                        size: e.target.value,
+                                      })
+                                    }
+                                    style={{
+                                      width: "54px",
+                                      padding: "3px 6px",
+                                      border: "1px solid #d9c8b7",
+                                    }}
+                                  />
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    placeholder="Stock"
+                                    value={editVariant.stock}
+                                    onChange={(e) =>
+                                      setEditVariant({
+                                        ...editVariant,
+                                        stock: e.target.value,
+                                      })
+                                    }
+                                    style={{
+                                      width: "60px",
+                                      padding: "3px 6px",
+                                      border: "1px solid #d9c8b7",
+                                    }}
+                                  />
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    placeholder="+Adj"
+                                    value={editVariant.priceAdjustment}
+                                    onChange={(e) =>
+                                      setEditVariant({
+                                        ...editVariant,
+                                        priceAdjustment: e.target.value,
+                                      })
+                                    }
+                                    style={{
+                                      width: "76px",
+                                      padding: "3px 6px",
+                                      border: "1px solid #d9c8b7",
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className={styles.btnOutline}
+                                    onClick={() => handleSaveVariant(v.id)}
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.btnOutline}
+                                    onClick={() => setEditingVariantId(null)}
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <span>
+                                    {v.color} / {v.size} ({v.sku})
+                                    {v.priceAdjustment
+                                      ? ` +${formatINR(v.priceAdjustment)}`
+                                      : ""}{" "}
+                                    · Stock: <strong>{v.stock}</strong>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={styles.btnOutline}
+                                    onClick={() => startEditingVariant(v)}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.btnDanger}
+                                    onClick={() => handleDeleteVariant(v.id)}
+                                  >
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          ))}
+
+                          {addingVariantForProductId === p.id ? (
+                            <div className={styles.inlineAddVariantBox}>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  gap: "6px",
+                                }}
+                              >
                                 <input
-                                  placeholder="Color"
-                                  value={editVariant.color}
+                                  placeholder="Color*"
+                                  value={newVariant.color}
                                   onChange={(e) =>
-                                    setEditVariant({
-                                      ...editVariant,
+                                    setNewVariant({
+                                      ...newVariant,
                                       color: e.target.value,
                                     })
                                   }
                                   style={{
-                                    width: "100px",
-                                    padding: "3px 6px",
+                                    width: "110px",
+                                    padding: "4px 6px",
                                     border: "1px solid #d9c8b7",
                                   }}
                                 />
                                 <input
-                                  placeholder="Size"
-                                  value={editVariant.size}
+                                  placeholder={
+                                    newVariant.sizes.length > 1
+                                      ? "SKU Prefix*"
+                                      : "SKU*"
+                                  }
+                                  value={newVariant.sku}
                                   onChange={(e) =>
-                                    setEditVariant({
-                                      ...editVariant,
-                                      size: e.target.value,
+                                    setNewVariant({
+                                      ...newVariant,
+                                      sku: e.target.value,
                                     })
                                   }
                                   style={{
-                                    width: "54px",
-                                    padding: "3px 6px",
+                                    width: "120px",
+                                    padding: "4px 6px",
                                     border: "1px solid #d9c8b7",
                                   }}
                                 />
                                 <input
                                   type="number"
                                   min="0"
-                                  placeholder="Stock"
-                                  value={editVariant.stock}
+                                  placeholder="Stock*"
+                                  value={newVariant.stock}
                                   onChange={(e) =>
-                                    setEditVariant({
-                                      ...editVariant,
+                                    setNewVariant({
+                                      ...newVariant,
                                       stock: e.target.value,
                                     })
                                   }
                                   style={{
-                                    width: "60px",
-                                    padding: "3px 6px",
+                                    width: "64px",
+                                    padding: "4px 6px",
                                     border: "1px solid #d9c8b7",
                                   }}
                                 />
@@ -2399,269 +2582,152 @@ export default function AdminPage() {
                                   type="number"
                                   step="0.01"
                                   placeholder="+Adj"
-                                  value={editVariant.priceAdjustment}
+                                  value={newVariant.priceAdjustment}
                                   onChange={(e) =>
-                                    setEditVariant({
-                                      ...editVariant,
+                                    setNewVariant({
+                                      ...newVariant,
                                       priceAdjustment: e.target.value,
                                     })
                                   }
                                   style={{
-                                    width: "76px",
-                                    padding: "3px 6px",
+                                    width: "70px",
+                                    padding: "4px 6px",
+                                    border: "1px solid #d9c8b7",
+                                  }}
+                                />
+                              </div>
+
+                              <div className={styles.sizePillRow}>
+                                {[
+                                  ...STANDARD_SIZES,
+                                  ...newVariant.sizes.filter(
+                                    (s) =>
+                                      !STANDARD_SIZES.some(
+                                        (std) =>
+                                          normalizeSizeKey(std) ===
+                                          normalizeSizeKey(s),
+                                      ),
+                                  ),
+                                ].map((sz) => {
+                                  const active = newVariant.sizes.some(
+                                    (s) =>
+                                      normalizeSizeKey(s) ===
+                                      normalizeSizeKey(sz),
+                                  );
+                                  return (
+                                    <button
+                                      key={sz}
+                                      type="button"
+                                      aria-pressed={active}
+                                      onClick={() => toggleNewVariantSize(sz)}
+                                      className={`${styles.sizePill} ${active ? styles.sizePillActive : ""}`}
+                                    >
+                                      {sz}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  gap: "6px",
+                                  alignItems: "center",
+                                }}
+                              >
+                                <input
+                                  placeholder="Custom size"
+                                  value={newVariant.customSizeInput}
+                                  onChange={(e) =>
+                                    setNewVariant({
+                                      ...newVariant,
+                                      customSizeInput: e.target.value,
+                                    })
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      addCustomSizeToNewVariant();
+                                    }
+                                  }}
+                                  style={{
+                                    width: "110px",
+                                    padding: "4px 6px",
                                     border: "1px solid #d9c8b7",
                                   }}
                                 />
                                 <button
                                   type="button"
                                   className={styles.btnOutline}
-                                  onClick={() => handleSaveVariant(v.id)}
+                                  onClick={addCustomSizeToNewVariant}
                                 >
-                                  Save
+                                  + Custom
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.btn}
+                                  onClick={() =>
+                                    handleAddVariantToProduct(p.id)
+                                  }
+                                >
+                                  Add
+                                  {newVariant.sizes.length > 1
+                                    ? ` (${newVariant.sizes.length})`
+                                    : ""}
                                 </button>
                                 <button
                                   type="button"
                                   className={styles.btnOutline}
-                                  onClick={() => setEditingVariantId(null)}
+                                  onClick={() =>
+                                    setAddingVariantForProductId(null)
+                                  }
                                 >
                                   Cancel
                                 </button>
-                              </>
-                            ) : (
-                              <>
-                                <span>
-                                  {v.color} / {v.size} ({v.sku})
-                                  {v.priceAdjustment
-                                    ? ` +${formatINR(v.priceAdjustment)}`
-                                    : ""}{" "}
-                                  · Stock: <strong>{v.stock}</strong>
-                                </span>
-                                <button
-                                  type="button"
-                                  className={styles.btnOutline}
-                                  onClick={() => startEditingVariant(v)}
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  className={styles.btnDanger}
-                                  onClick={() => handleDeleteVariant(v.id)}
-                                >
-                                  Delete
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        ))}
-
-                        {addingVariantForProductId === p.id ? (
-                          <div className={styles.inlineAddVariantBox}>
-                            <div
-                              style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: "6px",
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className={styles.btnOutline}
+                              onClick={() => {
+                                setAddingVariantForProductId(p.id);
+                                setNewVariant({
+                                  color: p.variants[0]?.color || "",
+                                  sizes: [],
+                                  customSizeInput: "",
+                                  sku: "",
+                                  stock: "1",
+                                  priceAdjustment: "",
+                                });
                               }}
                             >
-                              <input
-                                placeholder="Color*"
-                                value={newVariant.color}
-                                onChange={(e) =>
-                                  setNewVariant({
-                                    ...newVariant,
-                                    color: e.target.value,
-                                  })
-                                }
-                                style={{
-                                  width: "110px",
-                                  padding: "4px 6px",
-                                  border: "1px solid #d9c8b7",
-                                }}
-                              />
-                              <input
-                                placeholder={
-                                  newVariant.sizes.length > 1
-                                    ? "SKU Prefix*"
-                                    : "SKU*"
-                                }
-                                value={newVariant.sku}
-                                onChange={(e) =>
-                                  setNewVariant({
-                                    ...newVariant,
-                                    sku: e.target.value,
-                                  })
-                                }
-                                style={{
-                                  width: "120px",
-                                  padding: "4px 6px",
-                                  border: "1px solid #d9c8b7",
-                                }}
-                              />
-                              <input
-                                type="number"
-                                min="0"
-                                placeholder="Stock*"
-                                value={newVariant.stock}
-                                onChange={(e) =>
-                                  setNewVariant({
-                                    ...newVariant,
-                                    stock: e.target.value,
-                                  })
-                                }
-                                style={{
-                                  width: "64px",
-                                  padding: "4px 6px",
-                                  border: "1px solid #d9c8b7",
-                                }}
-                              />
-                              <input
-                                type="number"
-                                step="0.01"
-                                placeholder="+Adj"
-                                value={newVariant.priceAdjustment}
-                                onChange={(e) =>
-                                  setNewVariant({
-                                    ...newVariant,
-                                    priceAdjustment: e.target.value,
-                                  })
-                                }
-                                style={{
-                                  width: "70px",
-                                  padding: "4px 6px",
-                                  border: "1px solid #d9c8b7",
-                                }}
-                              />
-                            </div>
-
-                            <div className={styles.sizePillRow}>
-                              {[
-                                ...STANDARD_SIZES,
-                                ...newVariant.sizes.filter(
-                                  (s) =>
-                                    !STANDARD_SIZES.some(
-                                      (std) =>
-                                        normalizeSizeKey(std) ===
-                                        normalizeSizeKey(s),
-                                    ),
-                                ),
-                              ].map((sz) => {
-                                const active = newVariant.sizes.some(
-                                  (s) =>
-                                    normalizeSizeKey(s) ===
-                                    normalizeSizeKey(sz),
-                                );
-                                return (
-                                  <button
-                                    key={sz}
-                                    type="button"
-                                    aria-pressed={active}
-                                    onClick={() => toggleNewVariantSize(sz)}
-                                    className={`${styles.sizePill} ${active ? styles.sizePillActive : ""}`}
-                                  >
-                                    {sz}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            <div
-                              style={{
-                                display: "flex",
-                                flexWrap: "wrap",
-                                gap: "6px",
-                                alignItems: "center",
-                              }}
+                              + Add Variant(s)
+                            </button>
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "6px" }}>
+                            <button
+                              type="button"
+                              className={styles.btnOutline}
+                              onClick={() => startEditingProduct(p)}
                             >
-                              <input
-                                placeholder="Custom size"
-                                value={newVariant.customSizeInput}
-                                onChange={(e) =>
-                                  setNewVariant({
-                                    ...newVariant,
-                                    customSizeInput: e.target.value,
-                                  })
-                                }
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    addCustomSizeToNewVariant();
-                                  }
-                                }}
-                                style={{
-                                  width: "110px",
-                                  padding: "4px 6px",
-                                  border: "1px solid #d9c8b7",
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className={styles.btnOutline}
-                                onClick={addCustomSizeToNewVariant}
-                              >
-                                + Custom
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.btn}
-                                onClick={() => handleAddVariantToProduct(p.id)}
-                              >
-                                Add
-                                {newVariant.sizes.length > 1
-                                  ? ` (${newVariant.sizes.length})`
-                                  : ""}
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.btnOutline}
-                                onClick={() =>
-                                  setAddingVariantForProductId(null)
-                                }
-                              >
-                                Cancel
-                              </button>
-                            </div>
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.btnDanger}
+                              onClick={() => handleDeleteProduct(p.id)}
+                            >
+                              Delete
+                            </button>
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className={styles.btnOutline}
-                            onClick={() => {
-                              setAddingVariantForProductId(p.id);
-                              setNewVariant({
-                                color: p.variants[0]?.color || "",
-                                sizes: [],
-                                customSizeInput: "",
-                                sku: "",
-                                stock: "1",
-                                priceAdjustment: "",
-                              });
-                            }}
-                          >
-                            + Add Variant(s)
-                          </button>
-                        )}
-                      </td>
-                      <td>
-                        <div style={{ display: "flex", gap: "6px" }}>
-                          <button
-                            type="button"
-                            className={styles.btnOutline}
-                            onClick={() => startEditingProduct(p)}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.btnDanger}
-                            onClick={() => handleDeleteProduct(p.id)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
