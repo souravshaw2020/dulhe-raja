@@ -74,7 +74,7 @@ export default function ProductDetailClient({
   const [selectedVariantId, setSelectedVariantId] = useState<string>(
     firstAvailableVariant?.id || "",
   );
-  const [quantity, setQuantity] = useState(1);
+  // const [quantity, setQuantity] = useState(1);
   // const [bagMsg, setBagMsg] = useState<string | null>(null);
   const [savedInWishlist, setSavedInWishlist] = useState(false);
 
@@ -141,7 +141,7 @@ export default function ProductDetailClient({
   const selectedVariant = product.variants.find(
     (v) => v.id === selectedVariantId,
   );
-  const maxStock = selectedVariant?.stock ?? 0;
+  // const maxStock = selectedVariant?.stock ?? 0;
 
   const handleSelectColor = (color: string) => {
     setSelectedColor(color);
@@ -159,17 +159,17 @@ export default function ProductDetailClient({
     const nextVariant =
       sameSizeInStock || colorVariants.find((v) => v.stock > 0) || null;
     setSelectedVariantId(nextVariant?.id || "");
-    if (nextVariant && nextVariant.stock > 0) {
-      setQuantity((q) => Math.min(Math.max(1, q), nextVariant.stock));
-    } else {
-      setQuantity(1);
-    }
+    // if (nextVariant && nextVariant.stock > 0) {
+    //   setQuantity((q) => Math.min(Math.max(1, q), nextVariant.stock));
+    // } else {
+    //   setQuantity(1);
+    // }
   };
 
   const handleSelectSize = (variant: VariantData) => {
     if (variant.stock <= 0) return;
     setSelectedVariantId(variant.id);
-    setQuantity((q) => Math.min(Math.max(1, q), variant.stock));
+    // setQuantity((q) => Math.min(Math.max(1, q), variant.stock));
   };
 
   const rawPrice = product.basePrice + (selectedVariant?.priceAdjustment || 0);
@@ -208,6 +208,8 @@ export default function ProductDetailClient({
       name: product.name,
       category: product.category,
       fabricType: product.fabricType,
+      selectedSize: selectedVariant?.size,
+      selectedColor: selectedVariant?.color || selectedColor || undefined,
       basePrice: product.basePrice,
       discountPercent: product.discountPercent ?? null,
       imageUrl: product.images[0]?.s3Url || "/globe.svg",
@@ -305,6 +307,7 @@ export default function ProductDetailClient({
         <div className={styles.gallery}>
           <div className={styles.mainImageWrap}>
             <Image
+              key={activeImage}
               src={activeImage}
               alt={product.name}
               fill
@@ -329,7 +332,7 @@ export default function ProductDetailClient({
                     alt={img.altText || product.name}
                     fill
                     sizes="72px"
-                    style={{ objectFit: "cover" }}
+                    style={{ objectFit: "cover", objectPosition: "top center" }}
                   />
                 </button>
               ))}
@@ -460,7 +463,7 @@ export default function ProductDetailClient({
           </div>
 
           <div className={styles.qtyRow}>
-            <input
+            {/* <input
               type="number"
               min={1}
               max={maxStock > 0 ? maxStock : 1}
@@ -477,7 +480,7 @@ export default function ProductDetailClient({
               }}
               className={styles.qtyInput}
               aria-label="Quantity"
-            />
+            /> */}
             <button
               type="button"
               onClick={handleToggleWishlist}

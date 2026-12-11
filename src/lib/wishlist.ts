@@ -3,6 +3,8 @@ export interface WishlistItem {
   name: string;
   category: string;
   fabricType?: string;
+  selectedSize?: string;
+  selectedColor?: string;
   basePrice: number;
   discountPercent?: number | null;
   imageUrl: string;

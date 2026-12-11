@@ -86,9 +86,7 @@ export default function WishlistPage() {
               <article key={item.id} className={styles.card}>
                 <div className={styles.imageWrap}>
                   <span className={styles.tag}>
-                    {disc > 0
-                      ? `${disc}% OFF`
-                      : formatCategory(item.category)}
+                    {disc > 0 ? `${disc}% OFF` : formatCategory(item.category)}
                   </span>
                   <Link
                     href={`/products/${item.id}`}
@@ -113,6 +111,16 @@ export default function WishlistPage() {
                   <Link href={`/products/${item.id}`} className={styles.name}>
                     {item.name}
                   </Link>
+                  {(item.selectedSize || item.selectedColor) && (
+                    <div className={styles.variantMeta}>
+                      {[
+                        item.selectedSize ? `Size ${item.selectedSize}` : null,
+                        item.selectedColor || null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  )}
                   <div className={styles.priceRow}>
                     <span>{formatINR(finalPrice)}</span>
                     {disc > 0 && (

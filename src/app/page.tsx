@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { ACTIVE_CATEGORIES } from "@/lib/categories";
 import ShopShowcase, { StorefrontProduct } from "@/components/ShopShowcase";
 import SubscriberForm from "@/components/SubscriberForm";
 import styles from "./page.module.css";
@@ -10,16 +11,43 @@ import styles from "./page.module.css";
 async function LiveShopSection() {
   await connection();
 
-  const products = await prisma.product.findMany({
-    take: 8,
-    orderBy: { createdAt: "desc" },
-    include: {
-      images: { orderBy: { isPrimary: "desc" }, take: 1 },
-      variants: { take: 1 },
-    },
-  });
+  const productInclude = {
+    images: { orderBy: { isPrimary: "desc" as const }, take: 1 },
+    variants: { take: 1 },
+  };
 
-  const mapped: StorefrontProduct[] = products.map((p) => ({
+  const [latestAll, discounted, ...byCategory] = await Promise.all([
+    prisma.product.findMany({
+      take: 8,
+      orderBy: { createdAt: "desc" },
+      include: productInclude,
+    }),
+    prisma.product.findMany({
+      where: { discountPercent: { gt: 0 } },
+      take: 8,
+      orderBy: { discountPercent: "desc" },
+      include: productInclude,
+    }),
+    ...ACTIVE_CATEGORIES.map((category) =>
+      prisma.product.findMany({
+        where: { category },
+        take: 8,
+        orderBy: { createdAt: "desc" },
+        include: productInclude,
+      }),
+    ),
+  ]);
+
+  const seen = new Set<string>();
+  const combined = [...latestAll, ...byCategory.flat(), ...discounted].filter(
+    (p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    },
+  );
+
+  const mapped: StorefrontProduct[] = combined.map((p) => ({
     id: p.id,
     name: p.name,
     category: p.category,
@@ -162,13 +190,43 @@ export default function HomePage() {
 
       <div className={styles.benefits}>
         <div className={styles.benefit}>
-          <span>✦</span> Occasion-ready styles
+          <svg
+            className={styles.benefitIcon}
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" />
+          </svg>
+          Occasion-ready styles
         </div>
         <div className={styles.benefit}>
-          <span>✦</span> Classic Indian craftsmanship
+          <svg
+            className={styles.benefitIcon}
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" />
+          </svg>
+          Classic Indian craftsmanship
         </div>
         <div className={styles.benefit}>
-          <span>✦</span> Custom tailoring fit
+          <svg
+            className={styles.benefitIcon}
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M12 2L14.6 9.4L22 12L14.6 14.6L12 22L9.4 14.6L2 12L9.4 9.4L12 2Z" />
+          </svg>
+          Custom tailoring fit
         </div>
       </div>
 

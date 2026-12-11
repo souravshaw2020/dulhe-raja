@@ -48,6 +48,9 @@
   height: 50px;
   border-radius: 50%;
   /* object-fit: cover; */
+  object-fit: contain;
+  background: #fbf6ee;
+  padding: 3px;
   border: 1px solid #e4c98e;
 }
 

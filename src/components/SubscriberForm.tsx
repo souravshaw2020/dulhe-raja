@@ -54,7 +54,7 @@ export default function SubscriberForm() {
   };
 
   return (
-    <section className={styles.newsletter}>
+    <section id="newsletter" className={styles.newsletter}>
       <div className={styles.eyebrow}>A note from Royal Dulhe Raja</div>
       <h2>Good things are worth dressing for.</h2>
       <p>
@@ -75,9 +75,9 @@ export default function SubscriberForm() {
         <input
           type="tel"
           required
-          placeholder="WhatsApp / mobile number (e.g. 9876543210)"
+          placeholder="Mobile / WhatsApp (e.g. 9876543210)"
           aria-label="Your mobile number"
-          className={formStyles.input}
+          className={`${formStyles.input} ${formStyles.phoneInput}`}
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
         />

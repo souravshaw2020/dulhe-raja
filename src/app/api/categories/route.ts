@@ -1,6 +1,22 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_CATEGORIES } from "@/lib/categories";
+import { sortSizes } from "@/lib/sizes";
+
+function dedupeCaseInsensitive(values: string[]): string[] {
+  const seen = new Map<string, string>();
+  for (const raw of values) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.set(key, trimmed);
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) =>
+    a.localeCompare(b, undefined, { sensitivity: "base" }),
+  );
+}
 
 // GET /api/categories
 export async function GET() {
@@ -20,21 +36,29 @@ export async function GET() {
       }),
     ]);
 
-    const sizes = Array.from(new Set(variants.map((v) => v.size)));
-    const colors = Array.from(new Set(variants.map((v) => v.color)));
+    const sizes = sortSizes(variants.map((v) => v.size));
+    const colors = dedupeCaseInsensitive(variants.map((v) => v.color));
+    const fabrics = dedupeCaseInsensitive(fabricTypes.map((f) => f.fabricType));
 
     return NextResponse.json({
       categories: [...ACTIVE_CATEGORIES],
-      fabrics: fabricTypes.map((f) => f.fabricType),
+      fabrics,
       sizes,
       colors,
       priceRange: {
-        min: priceBounds._min.basePrice ? Number(priceBounds._min.basePrice) : 0,
-        max: priceBounds._max.basePrice ? Number(priceBounds._max.basePrice) : 0,
+        min: priceBounds._min.basePrice
+          ? Number(priceBounds._min.basePrice)
+          : 0,
+        max: priceBounds._max.basePrice
+          ? Number(priceBounds._max.basePrice)
+          : 0,
       },
     });
   } catch (error) {
     console.error("Error fetching filter metadata:", error);
-    return NextResponse.json({ error: "Failed to fetch categories and filters" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch categories and filters" },
+      { status: 500 },
+    );
   }
 }

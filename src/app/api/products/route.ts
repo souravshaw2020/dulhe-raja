@@ -121,6 +121,7 @@ export async function GET(request: Request) {
   // Extract URL parameters
   const searchQuery = searchParams.get("q")?.trim();
   const categoryParam = searchParams.get("category");
+  const fabricParam = searchParams.get("fabric")?.trim();
   const minPriceParam = searchParams.get("minPrice");
   const maxPriceParam = searchParams.get("maxPrice");
   const sortParam = searchParams.get("sort");
@@ -163,6 +164,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Invalid category" }, { status: 400 });
     }
     whereClause.category = normalizedCategory as Category;
+  }
+
+  // Apply Fabric Filter
+  if (fabricParam) {
+    whereClause.fabricType = { equals: fabricParam, mode: "insensitive" };
   }
 
   // Apply Price Filters

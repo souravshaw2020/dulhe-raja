@@ -63,6 +63,7 @@
 
 .img {
   object-fit: cover;
+  object-position: top center;
 }
 
 .tag {
@@ -91,6 +92,11 @@
   font: 400 16px/1.3 var(--site-font-heading);
   color: #261b19;
   text-decoration: none;
+}
+
+.variantMeta {
+  font-size: 11px;
+  color: #7b665b;
 }
 
 .priceRow {

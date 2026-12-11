@@ -10,8 +10,8 @@ export default function Footer() {
           <Image
             src="/royal-dulhe-raja-icon.png"
             alt="Royal Dulhe Raja Logo"
-            width={22}
-            height={22}
+            width={50}
+            height={50}
             className={styles.brandLogo}
           />
           <span>
@@ -37,6 +37,8 @@ export default function Footer() {
         {/* <Link href="/track-order">Track your order</Link>
         <Link href="/cart">Shopping bag</Link> */}
         <Link href="/products">Browse collection</Link>
+        <Link href="/wishlist">Saved wishlist</Link>
+        <Link href="/#newsletter">New drop alerts</Link>
       </div>
       <div className={styles.footerBottom}>
         <span>

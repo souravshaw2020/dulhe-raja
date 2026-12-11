@@ -65,8 +65,8 @@ export default function Navbar() {
           <Image
             src="/royal-dulhe-raja-icon.png"
             alt="Royal Dulhe Raja Logo"
-            width={22}
-            height={22}
+            width={50}
+            height={50}
             priority
             className={styles.brandLogo}
           />

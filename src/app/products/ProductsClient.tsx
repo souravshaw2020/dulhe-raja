@@ -25,6 +25,7 @@ interface ProductItem {
 
 interface FilterMeta {
   categories: string[];
+  fabrics: string[];
   sizes: string[];
   colors: string[];
 }
@@ -51,6 +52,7 @@ export default function ProductsClient() {
     .filter(Boolean);
 
   const [category, setCategory] = useState(initialCategory);
+  const [fabric, setFabric] = useState(searchParams.get("fabric") || "");
   const [query, setQuery] = useState("");
   const [selectedSizes, setSelectedSizes] = useState<string[]>(initialSizes);
   const [color, setColor] = useState("");
@@ -65,6 +67,7 @@ export default function ProductsClient() {
   const [totalPages, setTotalPages] = useState(1);
   const [meta, setMeta] = useState<FilterMeta>({
     categories: ["SHERWANI", "KURTA", "INDO_WESTERN"],
+    fabrics: [],
     sizes: [],
     colors: [],
   });
@@ -98,6 +101,7 @@ export default function ProductsClient() {
 
   useEffect(() => {
     setCategory(searchParams.get("category") || "");
+    setFabric(searchParams.get("fabric") || "");
     const urlDisc =
       searchParams.get("minDiscount") ||
       (searchParams.get("discounted") === "true" ? "any" : "");
@@ -128,6 +132,7 @@ export default function ProductsClient() {
       const params = new URLSearchParams();
       if (query.trim()) params.set("q", query.trim());
       if (category) params.set("category", category);
+      if (fabric) params.set("fabric", fabric);
       if (selectedSizesKey) params.set("size", selectedSizesKey);
       if (color) params.set("color", color);
       if (minPrice) params.set("minPrice", minPrice);
@@ -165,6 +170,7 @@ export default function ProductsClient() {
   }, [
     query,
     category,
+    fabric,
     selectedSizesKey,
     color,
     minPrice,
@@ -184,6 +190,7 @@ export default function ProductsClient() {
 
   const resetFilters = () => {
     setCategory("");
+    setFabric("");
     setQuery("");
     setSelectedSizes([]);
     setColor("");
@@ -208,7 +215,7 @@ export default function ProductsClient() {
         <div className={styles.controls}>
           <input
             type="search"
-            placeholder="Search sherwanis, kurta/pyjamas..."
+            placeholder="Search sherwanis, kurtas..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -265,6 +272,27 @@ export default function ProductsClient() {
             </div>
           </div>
 
+          {meta.fabrics.length > 0 && (
+            <div className={styles.filterGroup}>
+              <h3>Fabric</h3>
+              <div className={styles.pillList}>
+                {meta.fabrics.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`${styles.pill} ${fabric === f ? styles.pillActive : ""}`}
+                    onClick={() => {
+                      setFabric(fabric === f ? "" : f);
+                      setPage(1);
+                    }}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className={styles.filterGroup}>
             <h3>Discount</h3>
             <div className={styles.pillList}>
@@ -319,7 +347,8 @@ export default function ProductsClient() {
                   <button
                     key={c}
                     type="button"
-                    className={`${styles.pill} ${color === c ? styles.pillActive : ""}`}
+                    title={c}
+                    className={`${styles.pill} ${styles.colorPill} ${color === c ? styles.pillActive : ""}`}
                     onClick={() => {
                       setColor(color === c ? "" : c);
                       setPage(1);

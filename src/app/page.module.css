@@ -140,9 +140,11 @@
   color: #654f44;
 }
 
-.benefit span {
+.benefit span,
+.benefitIcon {
   color: var(--site-primary);
   font-size: 17px;
+  flex-shrink: 0;
 }
 
 .section {
@@ -179,7 +181,7 @@
 
 .collection {
   position: relative;
-  min-height: 320px;
+  min-height: 340px;
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -194,7 +196,8 @@
 }
 
 .collectionVisual {
-  height: 300px;
+  height: 270px;
+  padding: 12px 0 22px;
   display: grid;
   place-items: center;
   position: relative;
@@ -204,7 +207,8 @@
 .collectionVisual::before {
   content: "";
   position: absolute;
-  width: 72%;
+  width: 58%;
+  max-width: 210px;
   aspect-ratio: 1;
   border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 50%;
@@ -303,6 +307,7 @@
 
 .productImgEl {
   object-fit: cover;
+  object-position: top center;
   transition: transform 0.3s;
 }
 
