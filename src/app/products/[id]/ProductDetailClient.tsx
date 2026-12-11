@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { formatINR } from "@/lib/session";
+import { formatCategory } from "@/lib/categories";
 import { isWishlisted, toggleWishlist, WISHLIST_EVENT } from "@/lib/wishlist";
 import { getAllDisplaySizes, normalizeSizeKey } from "@/lib/sizes";
 // import { getCartSessionId } from "@/lib/session";
@@ -338,7 +339,7 @@ export default function ProductDetailClient({
 
         <div className={styles.details}>
           <span className={styles.eyebrow}>
-            {product.category.replace("_", " ")} · {product.fabricType}
+            {formatCategory(product.category)} · {product.fabricType}
           </span>
           <h1 className={styles.title}>{product.name}</h1>
 

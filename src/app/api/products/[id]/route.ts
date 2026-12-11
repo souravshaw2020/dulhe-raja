@@ -7,7 +7,7 @@ import { getAdminSession } from "@/lib/auth";
 const updateProductSchema = z.object({
   name: z.string().min(3).optional(),
   description: z.string().optional(),
-  category: z.enum(["SHERWANI", "KURTA", "PYJAMA", "INDO_WESTERN"]).optional(),
+  category: z.enum(["SHERWANI", "KURTA", "INDO_WESTERN"]).optional(),
   fabricType: z.string().min(1).optional(),
   basePrice: z.number().positive().optional(),
   discountPercent: z

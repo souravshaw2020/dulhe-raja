@@ -27,9 +27,8 @@ export default function Footer() {
       <div>
         <h4>Explore</h4>
         <Link href="/products?category=SHERWANI">Wedding edit (Sherwanis)</Link>
-        <Link href="/products?category=KURTA">Festive classics (Kurtas)</Link>
-        <Link href="/products?category=PYJAMA">
-          Everyday essentials (Pyjamas)
+        <Link href="/products?category=KURTA">
+          Festive classics (Kurta/Pyjama)
         </Link>
         <Link href="/products?category=INDO_WESTERN">Indo-Western sets</Link>
       </div>

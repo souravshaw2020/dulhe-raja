@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { formatINR } from "@/lib/session";
+import { formatCategory } from "@/lib/categories";
 import { getWishlist, toggleWishlist, WISHLIST_EVENT } from "@/lib/wishlist";
 import { useToast } from "@/components/ToastProvider";
 // import { getCartSessionId } from "@/lib/session";
@@ -23,8 +24,7 @@ export interface StorefrontProduct {
 const FILTER_TABS = [
   { key: "ALL", label: "All styles" },
   { key: "SHERWANI", label: "Sherwani" },
-  { key: "KURTA", label: "Kurta" },
-  { key: "PYJAMA", label: "Pyjama" },
+  { key: "KURTA", label: "Kurta/Pyjama" },
   { key: "INDO_WESTERN", label: "Indo-Western" },
 ];
 
@@ -145,7 +145,7 @@ export default function ShopShowcase({
                   <span className={styles.tag}>
                     {disc > 0
                       ? `${disc}% OFF`
-                      : product.category.replace("_", " ")}
+                      : formatCategory(product.category)}
                   </span>
                   <button
                     type="button"
@@ -224,7 +224,7 @@ export default function ShopShowcase({
                       )}
                     </span>
                     <span className={styles.productType}>
-                      {product.category.replace("_", " ")}
+                      {formatCategory(product.category)}
                     </span>
                   </div>
                 </Link>

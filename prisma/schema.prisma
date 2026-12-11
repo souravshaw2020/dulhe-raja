@@ -9,7 +9,6 @@ datasource db {
 enum Category {
   SHERWANI
   KURTA
-  PYJAMA
   INDO_WESTERN
 }
 

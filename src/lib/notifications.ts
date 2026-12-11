@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { formatCategory } from "@/lib/categories";
 import {
   CampaignType,
   Category,
@@ -321,7 +322,7 @@ export async function broadcastToCustomers(params: BroadcastParams) {
       return null;
     }
 
-    const readableCategory = category.replace("_", " ");
+    const readableCategory = formatCategory(category);
     title =
       params.title ||
       `New ${readableCategory} Arrivals (${recentProducts.length} Styles)`;

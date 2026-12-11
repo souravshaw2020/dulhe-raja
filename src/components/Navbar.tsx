@@ -84,10 +84,7 @@ export default function Navbar() {
             Sherwanis
           </Link>
           <Link href="/products?category=KURTA" prefetch={false}>
-            Kurtas
-          </Link>
-          <Link href="/products?category=PYJAMA" prefetch={false}>
-            Pyjamas
+            Kurta/Pyjama
           </Link>
           <Link href="/products?category=INDO_WESTERN" prefetch={false}>
             Indo-Western

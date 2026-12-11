@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { formatINR } from "@/lib/session";
+import { formatCategory } from "@/lib/categories";
 // import { getCartSessionId } from "@/lib/session";
 import styles from "./page.module.css";
 import Loader from "@/components/Loader";
@@ -63,7 +64,7 @@ export default function ProductsClient() {
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [meta, setMeta] = useState<FilterMeta>({
-    categories: ["SHERWANI", "KURTA", "PYJAMA", "INDO_WESTERN"],
+    categories: ["SHERWANI", "KURTA", "INDO_WESTERN"],
     sizes: [],
     colors: [],
   });
@@ -200,14 +201,14 @@ export default function ProductsClient() {
         <div>
           <div className={styles.eyebrow}>Dulhe Raja Catalog</div>
           <h1 className={styles.title}>
-            {category ? category.replace("_", " ") : "All Occasion Wear"}
+            {category ? formatCategory(category) : "All Occasion Wear"}
           </h1>
         </div>
 
         <div className={styles.controls}>
           <input
             type="search"
-            placeholder="Search sherwanis, kurtas..."
+            placeholder="Search sherwanis, kurta/pyjamas..."
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -258,7 +259,7 @@ export default function ProductsClient() {
                     setPage(1);
                   }}
                 >
-                  {cat.replace("_", " ")}
+                  {formatCategory(cat)}
                 </button>
               ))}
             </div>
@@ -404,7 +405,7 @@ export default function ProductsClient() {
                       <span className={styles.tag}>
                         {disc > 0
                           ? `${disc}% OFF`
-                          : product.category.replace("_", " ")}
+                          : formatCategory(product.category)}
                       </span>
                       <button
                         type="button"

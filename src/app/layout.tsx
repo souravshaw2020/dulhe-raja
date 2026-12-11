@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Royal Dulhe Raja | Shree Shyam Creation – Groomwear & Ethnic Couture",
   description:
-    "Bespoke sherwanis, kurtas, pyjamas, and Indo-Western groomwear from Royal Dulhe Raja (Shree Shyam Creation), Men's Ethnic Wear.",
+    "Bespoke sherwanis, kurta/pyjamas, and Indo-Western groomwear from Royal Dulhe Raja (Shree Shyam Creation), Men's Ethnic Wear.",
 };
 
 export default function RootLayout({

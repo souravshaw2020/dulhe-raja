@@ -24,7 +24,7 @@ const imageSchema = z.object({
 const productSchema = z.object({
   name: z.string().min(3, "Name must be at least 3 characters"),
   description: z.string().optional(),
-  category: z.enum(["SHERWANI", "KURTA", "PYJAMA", "INDO_WESTERN"]),
+  category: z.enum(["SHERWANI", "KURTA", "INDO_WESTERN"]),
   fabricType: z.string().min(1, "Fabric type is required"),
   basePrice: z.number().positive("Base price must be greater than 0"),
   discountPercent: z
@@ -156,11 +156,13 @@ export async function GET(request: Request) {
 
   // Apply Category Filter
   if (categoryParam) {
+    const normalizedCategory =
+      categoryParam === "PYJAMA" ? "KURTA" : categoryParam;
     const validCategories = Object.values(Category) as string[];
-    if (!validCategories.includes(categoryParam)) {
+    if (!validCategories.includes(normalizedCategory)) {
       return NextResponse.json({ error: "Invalid category" }, { status: 400 });
     }
-    whereClause.category = categoryParam as Category;
+    whereClause.category = normalizedCategory as Category;
   }
 
   // Apply Price Filters

@@ -228,26 +228,7 @@ export default function HomePage() {
             </div>
             <div className={styles.collectionLabel}>
               <strong>Festive Classics</strong>
-              <small>Kurtas ↗</small>
-            </div>
-          </Link>
-
-          <Link href="/products?category=PYJAMA" className={styles.collection}>
-            <div className={styles.collectionVisual}>
-              <svg viewBox="0 0 180 280" aria-hidden="true">
-                <path
-                  d="M60 40 H120 L128 252 H98 L90 135 L82 252 H52 Z"
-                  fill="#274d43"
-                  stroke="#d8c6a5"
-                  strokeWidth="1.5"
-                />
-                <path d="M60 54 H120" stroke="#d8c6a5" strokeWidth="1.5" />
-                <path d="M90 54 V72" stroke="#f4e4c6" strokeWidth="1.5" />
-              </svg>
-            </div>
-            <div className={styles.collectionLabel}>
-              <strong>Everyday Ease</strong>
-              <small>Pyjamas ↗</small>
+              <small>Kurta/Pyjama ↗</small>
             </div>
           </Link>
 

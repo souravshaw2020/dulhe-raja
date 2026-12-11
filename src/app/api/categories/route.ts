@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Category } from "@prisma/client";
+import { ACTIVE_CATEGORIES } from "@/lib/categories";
 
 // GET /api/categories
 export async function GET() {
@@ -24,7 +24,7 @@ export async function GET() {
     const colors = Array.from(new Set(variants.map((v) => v.color)));
 
     return NextResponse.json({
-      categories: Object.values(Category),
+      categories: [...ACTIVE_CATEGORIES],
       fabrics: fabricTypes.map((f) => f.fabricType),
       sizes,
       colors,

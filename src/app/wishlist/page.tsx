@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { formatINR } from "@/lib/session";
+import { formatCategory } from "@/lib/categories";
 import {
   clearWishlist,
   getWishlist,
@@ -68,7 +69,7 @@ export default function WishlistPage() {
         <div className={styles.empty}>
           <p>
             You haven&apos;t saved any styles yet. Tap the heart icon on any
-            sherwani, kurta, pyjama, or Indo-Western piece to bookmark it here.
+            sherwani, kurta/pyjama, or Indo-Western piece to bookmark it here.
           </p>
           <Link href="/products" className={styles.btn}>
             Explore Collection
@@ -87,7 +88,7 @@ export default function WishlistPage() {
                   <span className={styles.tag}>
                     {disc > 0
                       ? `${disc}% OFF`
-                      : item.category.replace("_", " ")}
+                      : formatCategory(item.category)}
                   </span>
                   <Link
                     href={`/products/${item.id}`}

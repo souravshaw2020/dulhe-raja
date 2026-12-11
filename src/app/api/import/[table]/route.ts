@@ -34,7 +34,15 @@ const productRowSchema = z.object({
   id: z.string().optional(),
   name: z.string().min(3, "name must be at least 3 chars"),
   description: z.string().optional(),
-  category: z.enum(["SHERWANI", "KURTA", "PYJAMA", "INDO_WESTERN"]),
+  category: z.preprocess(
+    (v) => {
+      const s = typeof v === "string" ? v.trim().toUpperCase() : v;
+      return s === "PYJAMA" || s === "KURTA/PYJAMA" || s === "KURTA_PYJAMA"
+        ? "KURTA"
+        : s;
+    },
+    z.enum(["SHERWANI", "KURTA", "INDO_WESTERN"]),
+  ),
   fabricType: z.string().min(1, "fabricType is required"),
   basePrice: z.coerce.number().positive("basePrice must be > 0"),
   discountPercent: z.string().optional(),

@@ -13,7 +13,7 @@ const broadcastSchema = z
     ]),
     channel: z.enum(["WHATSAPP", "SMS", "BOTH"]).default("BOTH"),
     category: z
-      .enum(["SHERWANI", "KURTA", "PYJAMA", "INDO_WESTERN"])
+      .enum(["SHERWANI", "KURTA", "INDO_WESTERN"])
       .optional(),
     daysBack: z.number().int().min(1).max(90).default(7),
     discountPercent: z.number().int().min(1).max(95).optional(),

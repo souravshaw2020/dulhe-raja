@@ -59,7 +59,7 @@ components:
   schemas:
     Category:
       type: string
-      enum: [SHERWANI, KURTA, PYJAMA, INDO_WESTERN]
+      enum: [SHERWANI, KURTA, INDO_WESTERN]
     OrderStatus:
       type: string
       enum: [PENDING, CONFIRMED, IN_TAILORING, SHIPPED, DELIVERED, CANCELLED]

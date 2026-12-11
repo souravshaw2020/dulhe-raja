@@ -3,6 +3,7 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { formatINR } from "@/lib/session";
+import { formatCategory } from "@/lib/categories";
 import styles from "./page.module.css";
 import Loader from "@/components/Loader";
 import { useToast, type ToastVariant } from "@/components/ToastProvider";
@@ -167,7 +168,7 @@ const EXPORT_TABLES = [
 
 const CSV_REQUIRED_HEADERS: Record<string, string> = {
   products:
-    "Required columns: name*, category* (SHERWANI | KURTA | PYJAMA | INDO_WESTERN), fabricType*, basePrice* (> 0). Optional: id, description, discountPercent (0–99), allowsCustomTailoring, color, size, sku, stock, s3Url",
+    "Required columns: name*, category* (SHERWANI | KURTA [Kurta/Pyjama] | INDO_WESTERN), fabricType*, basePrice* (> 0). Optional: id, description, discountPercent (0–99), allowsCustomTailoring, color, size, sku, stock, s3Url",
   variants:
     "Required columns: productId*, color*, size*, sku* (min 3 chars), stock* (>= 0). Optional: id, priceAdjustment",
   images:
@@ -1577,10 +1578,9 @@ export default function AdminPage() {
                     setNewProd({ ...newProd, category: e.target.value })
                   }
                 >
-                  <option value="SHERWANI">SHERWANI</option>
-                  <option value="KURTA">KURTA</option>
-                  <option value="PYJAMA">PYJAMA</option>
-                  <option value="INDO_WESTERN">INDO_WESTERN</option>
+                  <option value="SHERWANI">Sherwani</option>
+                  <option value="KURTA">Kurta/Pyjama</option>
+                  <option value="INDO_WESTERN">Indo-Western</option>
                 </select>
               </div>
 
@@ -2131,10 +2131,9 @@ export default function AdminPage() {
                       setEditProd({ ...editProd, category: e.target.value })
                     }
                   >
-                    <option value="SHERWANI">SHERWANI</option>
-                    <option value="KURTA">KURTA</option>
-                    <option value="PYJAMA">PYJAMA</option>
-                    <option value="INDO_WESTERN">INDO_WESTERN</option>
+                    <option value="SHERWANI">Sherwani</option>
+                    <option value="KURTA">Kurta/Pyjama</option>
+                    <option value="INDO_WESTERN">Indo-Western</option>
                   </select>
                 </div>
 
@@ -2357,7 +2356,7 @@ export default function AdminPage() {
                             </div>
                           </div>
                         </td>
-                        <td>{p.category.replace("_", " ")}</td>
+                        <td>{formatCategory(p.category)}</td>
                         <td>
                           {p.discountPercent && p.discountPercent > 0 ? (
                             <div>
@@ -2926,7 +2925,7 @@ export default function AdminPage() {
                                 {p.product.name}
                               </Link>
                               <div className={styles.hint}>
-                                {p.product.category.replace("_", " ")}
+                                {formatCategory(p.product.category)}
                               </div>
                             </>
                           ) : (
@@ -3124,10 +3123,9 @@ export default function AdminPage() {
                         setBroadcast({ ...broadcast, category: e.target.value })
                       }
                     >
-                      <option value="SHERWANI">SHERWANI</option>
-                      <option value="KURTA">KURTA</option>
-                      <option value="PYJAMA">PYJAMA</option>
-                      <option value="INDO_WESTERN">INDO_WESTERN</option>
+                      <option value="SHERWANI">Sherwani</option>
+                      <option value="KURTA">Kurta/Pyjama</option>
+                      <option value="INDO_WESTERN">Indo-Western</option>
                     </select>
                   </div>
 
@@ -3476,7 +3474,7 @@ export default function AdminPage() {
               {(() => {
                 const previewTitle =
                   broadcast.campaignType === "NEW_CATEGORY_ARRIVALS"
-                    ? `New ${broadcast.category.replace("_", " ")} Arrivals`
+                    ? `New ${formatCategory(broadcast.category)} Arrivals`
                     : broadcast.title.trim() ||
                       (broadcast.campaignType === "DISCOUNT_SALE"
                         ? `${broadcast.discountPercent || "15"}% Off Festive Sale`
@@ -3484,7 +3482,7 @@ export default function AdminPage() {
 
                 const previewBody =
                   broadcast.campaignType === "NEW_CATEGORY_ARRIVALS"
-                    ? `Namaste from Royal Dulhe Raja! Explore our newest ${broadcast.category.replace("_", " ")} arrivals added in the last ${broadcast.daysBack || "7"} days with prices and direct shop links.`
+                    ? `Namaste from Royal Dulhe Raja! Explore our newest ${formatCategory(broadcast.category)} arrivals added in the last ${broadcast.daysBack || "7"} days with prices and direct shop links.`
                     : broadcast.message.trim() ||
                       "Your campaign message will appear here as you type...";
 
@@ -3849,7 +3847,7 @@ export default function AdminPage() {
                             <div className={styles.msgMeta}>
                               <span>{c.campaignType.replace(/_/g, " ")}</span>
                               {c.category && (
-                                <span>· {c.category.replace("_", " ")}</span>
+                                <span>· {formatCategory(c.category)}</span>
                               )}
                               {c.discountPercent ? (
                                 <span>· {c.discountPercent}% OFF</span>
